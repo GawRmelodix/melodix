@@ -1,2 +1,42 @@
-# melodix
-o app pra tocar piiano no roblox ou outros pianos
+# Melodix
+
+Converte partitura (print `.png`/`.jpg` ou `.pdf`) em um script AutoHotkey v2 que toca a música em pianos virtuais de jogos. A conversão roda no seu computador.
+
+## Usar o programa pronto (Windows)
+
+1. Baixe o `Melodix.zip` na página de *Releases* deste repositório.
+2. Extraia o zip inteiro. O `Melodix.exe` precisa da pasta `_internal` ao lado dele.
+3. Abra o `Melodix.exe`, arraste os prints ou o PDF e clique em **Converter**.
+4. Clique em **Abrir no AutoHotkey**, depois no piano do jogo, e aperte `F1`.
+
+O AutoHotkey já vem junto. O script gerado pede permissão de administrador, porque jogos abertos como administrador ignoram scripts comuns.
+
+| Tecla | Ação |
+| --- | --- |
+| `F1` | Tocar |
+| `F2` | Parar |
+| `F3` | Pausar ou continuar |
+| `Esc` | Sair |
+
+## Rodar pelo código-fonte
+
+1. Instale o [Python 3.11 a 3.15](https://www.python.org/downloads/) e marque *Add to PATH*.
+2. Instale o [AutoHotkey v2](https://www.autohotkey.com/) para tocar os scripts.
+3. Abra o `INICIAR.bat`. A primeira execução baixa as dependências e os modelos do HOMR.
+
+Para gerar o `Melodix.zip`, abra o `GERAR_EXE.bat`.
+
+## Opções
+
+- **Ordem:** os arquivos são lidos na ordem da lista.
+- **BPM:** vazio usa o da partitura (ou 120), 5% mais lento.
+- **Páginas lado a lado:** se as colunas saírem erradas, escolha 1, 2 ou 3.
+- **88 teclas:** as notas extras usam `Ctrl+tecla`. No navegador, `Ctrl+W` e `Ctrl+T` podem fechar ou abrir abas.
+
+## Limites
+
+A leitura óptica pode errar notas ou ritmo, principalmente em prints ruins. Ouça e confira o resultado.
+
+## Licença
+
+[AGPL-3.0](LICENSE). O Melodix usa o [HOMR](https://github.com/liebharc/homr) e o [PyMuPDF](https://github.com/pymupdf/PyMuPDF), ambos disponíveis sob a AGPL-3.0. Os modelos do HOMR incluídos no `Melodix.zip` têm licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

@@ -87,9 +87,11 @@ def fila(nomes):
     return '<ol class="fila">' + "".join(f"<li>{escape(n)}</li>" for n in nomes) + "</ol>"
 
 
-def falhou(mensagem):
-    return (f'<div class="falhou" role="alert"><b>Não deu para converter</b><p>{escape(mensagem)}</p>'
-            "<p>Se continuar, clique em Abrir registros e envie o arquivo mais recente.</p></div>")
+def falhou(mensagem, titulo=None):
+    """`titulo` é para o que não é defeito do programa: aí não faz sentido pedir os registros."""
+    ajuda = "" if titulo else "<p>Se continuar, clique em Abrir registros e envie o arquivo mais recente.</p>"
+    return (f'<div class="falhou" role="alert"><b>{escape(titulo or "Não deu para converter")}</b>'
+            f"<p>{escape(mensagem)}</p>{ajuda}</div>")
 
 
 def resultado(titulo, i):

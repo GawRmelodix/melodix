@@ -10,7 +10,7 @@ import pymupdf
 import requests
 from PIL import Image, ImageFilter, ImageOps
 
-from scripts import andamento
+from scripts import andamento, instrumentos
 
 HERE = Path(__file__).resolve().parent
 CONGELADO = getattr(sys, "frozen", False)
@@ -576,28 +576,44 @@ def _dividir(png):
 
 
 # ---------- 2. HOMR ----------
+def _registrar(titulo, codigo, *saidas):
+    """Manda para o registro, de uma vez só, tudo que um programa auxiliar escreveu antes de falhar."""
+    if not sys.stderr:
+        return
+    texto = "\n".join(s.decode("utf-8", "replace") if isinstance(s, bytes) else s for s in saidas if s).strip()
+    if len(texto) > 60000:      # começo e fim: a causa costuma estar em um dos dois
+        texto = f"{texto[:20000]}\n[... {len(texto) - 60000} caracteres cortados ...]\n{texto[-40000:]}"
+    codigo = f"código {codigo} (0x{codigo & 0xFFFFFFFF:X})" if isinstance(codigo, int) else codigo
+    sys.stderr.write(f"--- {titulo}: {codigo} ---\n{texto or '(não escreveu nada)'}\n--- fim de {titulo} ---\n")
+
+
 def transcribe(png, outdir):
     """Devolve o .musicxml da página, ou None se o HOMR não achar pauta."""
     outdir.mkdir(parents=True)
     # o HOMR não tem -o: grava o .musicxml ao lado da imagem, então ela é copiada para outdir
     local = Path(shutil.copy(png, outdir / png.name))
-    r = subprocess.run([sys.executable, *(["--homr"] if CONGELADO else ["-m", "homr.main"]), "--no-title", str(local)],
-                       capture_output=True, encoding="utf-8", errors="replace", timeout=1800,
-                       env={**os.environ, "PYTHONUTF8": "1"},
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        r = subprocess.run([sys.executable, *(["--homr"] if CONGELADO else ["-m", "homr.main"]), "--no-title", str(local)],
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=1800,
+                           env={**os.environ, "PYTHONUTF8": "1"},
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as e:
+        _registrar(f"HOMR em {png.stem}", "demorou demais", e.stdout, e.stderr)
+        raise
     xml = local.with_suffix(".musicxml")
     if r.returncode == 0 and xml.is_file():
         return xml
     log = r.stdout + r.stderr
     if re.search(r"No (staff|noteheads)", log):
+        if sys.stderr:
+            print(f"HOMR: nenhuma pauta em {png.stem}", file=sys.stderr)
         return None
+    _registrar(f"HOMR em {png.stem}", r.returncode, r.stdout, r.stderr)
     if re.search(r"No module named ['\"]?homr", log):
         raise RuntimeError("O leitor de partituras (HOMR) não está instalado. Rode a instalação do projeto de novo.")
     if re.search(r"urlopen error|ConnectionError|getaddrinfo|Max retries|CERTIFICATE_VERIFY", log):
         raise RuntimeError("Na primeira vez o HOMR precisa de internet para baixar os modelos. "
                            "Conecte e tente de novo.")
-    if sys.stderr:
-        print(log[-3000:], file=sys.stderr)
     raise RuntimeError(f"O HOMR falhou na página {png.stem}. Tente um print com mais zoom.")
 
 
@@ -917,7 +933,11 @@ def _ler_pagina(path, state):
     notes = {"RH": [], "LH": []}
     parsed = []  # por parte: lista de (duração, notas, tempos)
     compasso_inicial = state["bar"]
+    varios = sum(int(p.findtext(".//staves") or 1) for p in parts) >= 3
+    if varios:
+        state["varios"] = True
     for pi, part in enumerate(parts):
+        clave = part.findtext(".//clef/sign")
         keys = state.setdefault("keys", {}).setdefault(pi, {})  # armadura continua entre páginas
         div, beats, rows = 1, compasso_inicial, []
         for m in part.findall("measure"):
@@ -950,22 +970,33 @@ def _ler_pagina(path, state):
                     p = el.find("pitch")
                     if p is not None:
                         midi, explicit = pitches[el]
-                        hand = "LH" if (el.findtext("staff") == "2" or (pi > 0 and part.find(".//staves") is None)) else "RH"
+                        grave = clave == "F" if varios else pi > 0
+                        hand = "LH" if (el.findtext("staff") == "2" or (grave and part.find(".//staves") is None)) else "RH"
                         ties = {x.get("type") for x in el.findall("tie")}
                         ns.append((at, d, midi, hand, ties, (p.findtext("step"), p.findtext("octave")), explicit))
                     if not chord:
                         prev, pos = pos, pos + d
                 top = max(top, pos)
             rows.append((top or beats, ns, ts, beats, fifths))
-        state["bar"] = beats
         parsed.append(rows)
     if not parsed:
         return [], notes
+
+    def formula(rows):          # pauta só com pausas não serve de referência: ali o HOMR chuta 4/4
+        com_notas = [r[3] for r in rows if r[1]]
+        return max(com_notas, key=com_notas.count) if com_notas else rows[0][3]
+
+    ultimas = [next((r for r in reversed(rows) if r[1]), rows[-1]) for rows in parsed if rows]
+    if ultimas:
+        state["bar"] = formula(ultimas)
     offset, measures = Fraction(0), []
     for i, el in enumerate(parts[0].findall("measure")):
         rows = [r[i] for r in parsed if i < len(r)]
-        comp = {"n": i + 1, "el": el, "fifths": rows[0][4], "esperado": float(rows[0][3]),
-                "lido": float(max(r[0] for r in rows)), "duracao": max(r[0] for r in rows),
+        esperado = formula(rows)
+        # pausa de compasso inteiro: o HOMR a lê como semibreve em qualquer fórmula
+        lido = max(r[0] if r[1] else min(r[0], esperado) for r in rows)
+        comp = {"n": i + 1, "el": el, "fifths": rows[0][4], "esperado": float(esperado),
+                "lido": float(lido), "duracao": lido,
                 "tempos": [t for r in rows for t in r[2]], "notas": []}
         for _, ns, *_ in rows:
             for at, d, midi, hand, ties, written, explicit in sorted(ns, key=lambda n: n[0]):
@@ -1059,7 +1090,8 @@ def xml_to_mid(paginas, out, state, model=None):
         todos += measures
     if not any(m["notas"] for m in todos):
         raise RuntimeError("Nenhuma nota reconhecida.")
-
+    if state.get("varios"):
+        avisos.append("ATENÇÃO: há 3 pautas ou mais por linha. Pode não ser de piano, e as notas podem sair erradas.")
     if marcas and not state.get("bpm_manual"):
         numeros = [m[3] for m in marcas if m[2] == "bpm"]
         no_inicio = [v for p, v in todos[0]["tempos"] if p == 0]
@@ -1209,11 +1241,11 @@ def run(script, *args, **env):
         r = subprocess.run([sys.executable, *(["--script"] if CONGELADO else ["-E", "-X", "utf8"]), str(HERE / script), *map(str, args)],
                            capture_output=True, encoding="utf-8", errors="replace", env={**os.environ, **env},
                            timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
+        _registrar(script, "demorou demais", e.stdout, e.stderr)
         raise RuntimeError(f"A etapa {script} demorou demais. Tente com menos páginas.")
     if r.returncode:
-        if sys.stderr:
-            print(r.stderr, file=sys.stderr)
+        _registrar(script, r.returncode, r.stdout, r.stderr)
         linhas = r.stderr.strip().splitlines()
         raise RuntimeError(f"Falha na etapa {script}: {linhas[-1] if linhas else 'erro desconhecido'}")
     return r.stdout
@@ -1308,6 +1340,14 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
     origens = []
     fracas = []
     pages, avisos = preprocessar(files, columns, work, progress, origens, fracas)
+    progress(0.05, "Conferindo se é de piano")
+    try:
+        instrumentos.conferir(pages)
+    except instrumentos.NaoEhPiano:
+        raise
+    except Exception as e:      # sem o OCR a conversão segue: a conferência é só um aviso
+        if sys.stderr:
+            print(f"Não conferi os instrumentos: {type(e).__name__}: {e}", file=sys.stderr)
     if model == SEM_OLLAMA:
         model = None
     paginas, state = [], {"bar": Fraction(4), "fifths": fifths, "avisos": avisos}

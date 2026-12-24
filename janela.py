@@ -129,6 +129,7 @@ def encerrar():
         PORTA_ARQ.unlink()
     except OSError:
         pass
+    registro.fechar()
     os._exit(0)
 
 
@@ -154,6 +155,7 @@ class Janela:
         DADOS.mkdir(parents=True, exist_ok=True)
         if url := _ja_aberto():
             _trazer_para_frente() or _abrir(url + "?__theme=dark") or webbrowser.open(url)
+            registro.fechar(descartar=True)
             sys.exit(0)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -170,8 +172,8 @@ class Janela:
         threading.Thread(target=servir, args=(self,), daemon=True).start()
         try:
             abriu = self._propria()
-        except Exception as e:
-            registro.anotar(f"Janela própria não abriu: {type(e).__name__}: {e}")
+        except Exception:
+            registro.erro("Janela própria não abriu")
             abriu = False
         if not abriu:
             self._no_navegador()

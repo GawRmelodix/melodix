@@ -41,6 +41,8 @@ Para gerar o `Melodix.zip`, abra o `GERAR_EXE.bat`.
 
 ## Limites
 
+Só converte partitura de piano. Se achar nomes de outros instrumentos ao lado das pautas, o programa avisa "Isso não é de piano" e não converte.
+
 A leitura óptica pode errar notas ou ritmo, principalmente em prints ruins. Ouça e confira o resultado.
 
 ## Licença

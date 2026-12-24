@@ -1,9 +1,9 @@
 """Início do Melodix: a janela fica na thread principal e a tela (tela.py) carrega por trás."""
+import faulthandler
 import multiprocessing
 import os
 import runpy
 import sys
-import traceback
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
@@ -18,6 +18,10 @@ if __name__ == "__main__":
                     setattr(sys, nome, open(os.devnull, "w", encoding="utf-8"))
             else:
                 getattr(sys, nome).reconfigure(encoding="utf-8", errors="replace")
+        try:
+            faulthandler.enable()       # se cair de vez, ainda diz onde foi
+        except Exception:
+            pass
         if sys.argv[1] == "--homr":
             from homr.main import main
             sys.argv = ["homr", *sys.argv[2:]]
@@ -38,7 +42,7 @@ def servir(jan):
         jan.liberar_porta()
         tela.servir(jan)
     except Exception:
-        traceback.print_exc()
+        registro.erro("A tela não carregou")
         jan.servidor.falhou = True      # a página de espera mostra o aviso
 
 
@@ -52,4 +56,9 @@ if __name__ == "__main__":
     for saida_console in (sys.stdout, sys.stderr):   # console cp1252 do Windows não aceita ♩, ♯ etc.
         if hasattr(saida_console, "reconfigure"):
             saida_console.reconfigure(errors="replace")
-    janela.Janela().mostrar(servir)
+    try:
+        janela.Janela().mostrar(servir)
+    except Exception:
+        registro.erro("O programa parou")
+        registro.fechar()
+        raise

@@ -2,7 +2,6 @@
 import os
 import subprocess
 import time
-import traceback
 from pathlib import Path
 
 import gradio as gr
@@ -10,6 +9,7 @@ import gradio as gr
 import registro
 import visual
 from janela import encerrar
+from scripts.instrumentos import NaoEhPiano
 from scripts.pipeline import SAIDA, convert
 from versao import BASE, VERSAO
 
@@ -18,9 +18,9 @@ JANELA = None                   # preenchida por servir()
 AHK = BASE / "AutoHotkey" / "AutoHotkey64.exe"
 
 
-def falha(mensagem):
+def falha(mensagem, titulo=None):
     """Mostra o erro no painel. Não usa raise: o Gradio pararia ali e a tela ficaria em "Convertendo"."""
-    return gr.update(value=None, interactive=False), visual.falhou(mensagem), None, gr.update(interactive=False)
+    return gr.update(value=None, interactive=False), visual.falhou(mensagem, titulo), None, gr.update(interactive=False)
 
 
 def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
@@ -38,9 +38,11 @@ def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
         out, i = convert(files, 88 if keys.startswith("88") else 61, bpm if bpm and bpm > 0 else None,
                          {"Automático": "auto"}.get(columns, columns), etapa,
                          None if armadura == "Automática" else int(armadura), nome=nome)
+    except NaoEhPiano as e:
+        registro.anotar(f"Não é de piano: {e}")
+        return falha(str(e), "Isso não é de piano")
     except Exception as e:
-        registro.anotar(f"FALHOU em {time.monotonic() - inicio:.0f}s")
-        traceback.print_exc()
+        registro.erro(f"FALHOU em {time.monotonic() - inicio:.0f}s")
         # RuntimeError traz mensagem escrita para o usuário; o resto é inesperado
         return falha(str(e) if isinstance(e, RuntimeError) else
                      f"Não consegui converter ({type(e).__name__}: {e}). Tente outro print com mais zoom.")

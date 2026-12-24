@@ -13,8 +13,8 @@ from PIL import Image, ImageFilter, ImageOps
 from scripts import andamento
 
 HERE = Path(__file__).resolve().parent
-CONGELADO = getattr(sys, "frozen", False)     # .exe: saida/ fica ao lado dele, não dentro de _internal
-SAIDA = (Path(sys.executable).parent if CONGELADO else HERE.parent) / "saida"
+CONGELADO = getattr(sys, "frozen", False)
+SAIDA = HERE.parent / "saida"          # no .exe: arquivos/saida
 TPB = 480
 LARGURA_FINAL = 2200          # entre 2000 e 2400 px, já contando a margem
 MARGEM = 80                   # borda branca em cada lado
@@ -598,8 +598,7 @@ def transcribe(png, outdir):
                            "Conecte e tente de novo.")
     if sys.stderr:
         print(log[-3000:], file=sys.stderr)
-    raise RuntimeError(f"O HOMR falhou na página {png.stem}. Tente um print com mais zoom. "
-                       r"Os detalhes estão em %LOCALAPPDATA%\Melodix\melodix.log.")
+    raise RuntimeError(f"O HOMR falhou na página {png.stem}. Tente um print com mais zoom.")
 
 
 # ---------- segunda tentativa ----------

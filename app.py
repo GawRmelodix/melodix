@@ -3,10 +3,11 @@ import os
 import runpy
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 
-VERSAO = "2.0.0"
+VERSAO = "3.0.0"
 CONGELADO = getattr(sys, "frozen", False)     # rodando como Melodix.exe
 if __name__ == "__main__":
     multiprocessing.freeze_support()
@@ -30,8 +31,12 @@ if __name__ == "__main__":
         sys.exit(0)
 
 import janela as jan
+import registro
 
-jan.preparar_log()
+# no .exe, tudo menos o Melodix.exe fica na pasta "arquivos"
+BASE = Path(sys._MEIPASS) if CONGELADO else Path(__file__).resolve().parent
+if __name__ == "__main__":
+    registro.iniciar(BASE, VERSAO)
 os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 # proxy do sistema (empresa, antivírus) não pode interceptar o próprio app
@@ -50,22 +55,36 @@ import visual
 from scripts.pipeline import SAIDA, convert
 
 # AutoHotkey portátil que vai junto na pasta do programa
-AHK = (Path(sys.executable).parent if CONGELADO else Path(__file__).parent) / "AutoHotkey" / "AutoHotkey64.exe"
+AHK = BASE / "AutoHotkey" / "AutoHotkey64.exe"
+
+
+def falha(mensagem):
+    """Mostra o erro no painel. Não usa raise: o Gradio pararia ali e a tela ficaria em "Convertendo"."""
+    return gr.update(value=None, interactive=False), visual.falhou(mensagem), None, gr.update(interactive=False)
 
 
 def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
     if not files:
-        raise gr.Error("Adicione um print ou PDF da partitura.")
+        return falha("Adicione um print ou PDF da partitura.")
+    inicio = time.monotonic()
+    registro.anotar(f"Conversão: {[(os.path.basename(f), os.path.getsize(f)) for f in files]} | nome={nome!r} | "
+                    f"{keys} | BPM={bpm} | páginas={columns} | armadura={armadura}")
+
+    def etapa(fracao, texto):
+        registro.anotar(f"{fracao:.0%} {texto}")
+        progress(fracao, desc=texto)
+
     try:
         out, i = convert(files, 88 if keys.startswith("88") else 61, bpm if bpm and bpm > 0 else None,
-                         {"Automático": "auto"}.get(columns, columns), lambda f, m: progress(f, desc=m),
+                         {"Automático": "auto"}.get(columns, columns), etapa,
                          None if armadura == "Automática" else int(armadura), nome=nome)
-    except RuntimeError as e:
-        raise gr.Error(str(e), duration=None)
     except Exception as e:
+        registro.anotar(f"FALHOU em {time.monotonic() - inicio:.0f}s")
         traceback.print_exc()
-        raise gr.Error(f"Não consegui converter ({type(e).__name__}: {e}). Tente outro print com mais zoom.",
-                       duration=None)
+        # RuntimeError traz mensagem escrita para o usuário; o resto é inesperado
+        return falha(str(e) if isinstance(e, RuntimeError) else
+                     f"Não consegui converter ({type(e).__name__}: {e}). Tente outro print com mais zoom.")
+    registro.anotar(f"Pronto em {time.monotonic() - inicio:.0f}s: {i}")
     return (gr.update(value=str(out), interactive=True), visual.resultado(Path(out).stem, i), str(out),
             gr.update(interactive=True))
 
@@ -92,6 +111,14 @@ def abrir_pasta():
         os.startfile(SAIDA)
     except (OSError, AttributeError) as e:
         raise gr.Error(f"Não consegui abrir {SAIDA}: {e}")
+
+
+def abrir_logs():
+    try:
+        os.startfile(registro.PASTA)
+    except (OSError, AttributeError, TypeError) as e:
+        raise gr.Error(f"Não consegui abrir os registros: {e}")
+    gr.Info("Envie o arquivo mais recente desta pasta para quem te passou o Melodix.")
 
 
 def adicionar(atuais, novos):
@@ -127,25 +154,36 @@ with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete
             btn = gr.Button("Converter", variant="primary", elem_id="converter")
         with gr.Column(scale=1, min_width=340, elem_classes="painel"):
             gr.HTML("<h2>Resultado</h2>", padding=False)
+            estado = gr.HTML(visual.CONVERTENDO, visible=False, padding=False)
             info = gr.HTML(visual.VAZIO, elem_id="resultado", padding=False)
             play = gr.Button("Abrir no AutoHotkey", variant="primary", interactive=False)
             with gr.Row():
                 dl = gr.DownloadButton("Baixar .ahk", interactive=False)
                 pasta = gr.Button("Abrir pasta")
             gr.HTML(visual.TECLAS, padding=False)
+    logs = gr.Button("Deu problema? Abrir registros", size="sm", elem_id="logs")
     sair = gr.Button("Encerrar o Melodix", size="sm", visible=False)
     gerado = gr.State()
 
     def limpar():
         return gr.update(value=None, interactive=False), visual.VAZIO, None, gr.update(interactive=False)
 
+    def comecar():
+        return *limpar(), gr.update(visible=True), gr.update(value="Convertendo...", interactive=False)
+
+    def terminar():
+        return gr.update(visible=False), gr.update(value="Converter", interactive=True)
+
     saidas = [dl, info, gerado, play]
     files.change(limpar, None, saidas, show_progress="hidden").then(ordem, files, fila, show_progress="hidden")
     mais.upload(adicionar, [files, mais], files)
-    btn.click(limpar, None, saidas, show_progress="hidden").then(
+    conversao = btn.click(comecar, None, [*saidas, estado, btn], show_progress="hidden").then(
         go, [files, nome, keys, bpm, columns, armadura], saidas, show_progress_on=info)
+    conversao.success(terminar, None, [estado, btn], show_progress="hidden")
+    conversao.failure(terminar, None, [estado, btn], show_progress="hidden")
     play.click(tocar, gerado, None)
     pasta.click(abrir_pasta, None, None)
+    logs.click(abrir_logs, None, None)
     # numa aba comum não dá para saber quando a pessoa fechou: aí aparece o botão de encerrar
     demo.load(lambda: gr.update(visible=bool(JANELA and JANELA.no_navegador)), None, sair, show_progress="hidden")
     sair.click(jan.encerrar, None, None)

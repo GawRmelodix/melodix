@@ -5,7 +5,7 @@ Converte partitura (print `.png`/`.jpg` ou `.pdf`) em um script AutoHotkey v2 qu
 ## Usar o programa pronto (Windows)
 
 1. Baixe o `Melodix.zip` na página de *Releases* deste repositório.
-2. Extraia o zip inteiro. O `Melodix.exe` precisa da pasta `_internal` ao lado dele.
+2. Extraia o zip inteiro. Aparecem duas coisas: o `Melodix.exe` e a pasta `arquivos`. Deixe as duas juntas.
 3. Abra o `Melodix.exe`, arraste os prints ou o PDF e clique em **Converter**.
 4. Clique em **Abrir no AutoHotkey**, depois no piano do jogo, e aperte `F1`.
 
@@ -18,7 +18,11 @@ O AutoHotkey já vem junto. O script gerado pede permissão de administrador, po
 | `F3` | Pausar ou continuar |
 | `Esc` | Sair |
 
-O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. Se algo der errado, os detalhes ficam em `%LOCALAPPDATA%\Melodix\melodix.log`.
+O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. As músicas convertidas ficam em `arquivos\saida`; o botão **Abrir pasta** leva até lá.
+
+## Se der problema
+
+Clique em **Deu problema? Abrir registros**, no fim da tela, e envie o arquivo mais recente. Ele tem a versão do Windows, os ajustes, o nome da música e dos arquivos e os erros, mas não a partitura. Se o programa nem abrir, a pasta é `arquivos\logs`: ela fica escondida, então cole o caminho na barra de endereço do Explorador.
 
 ## Rodar pelo código-fonte
 

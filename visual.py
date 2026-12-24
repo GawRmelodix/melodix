@@ -20,6 +20,8 @@ footer{display:none!important}
 .painel h2{margin:0;font-size:16px;font-weight:600;color:var(--texto)}
 #converter{min-height:50px;font-size:16px;font-weight:650}
 #resultado{min-height:230px}
+.falhou{padding:14px 16px;border-radius:10px;background:#4a1d3f;color:#ffd9e6;overflow-wrap:anywhere}
+.falhou b{color:#fff}.falhou p{margin:6px 0 0;font-size:14px}
 .vazio{display:grid;place-content:center;justify-items:center;gap:6px;min-height:200px;text-align:center;color:var(--suave)}
 .vazio b{color:var(--texto);font-weight:600}
 .numeros{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
@@ -28,6 +30,14 @@ footer{display:none!important}
 .numeros span{color:var(--suave);font-size:13px}
 .andamento{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--campo);color:var(--azul);font-weight:600;font-variant-numeric:tabular-nums}
 .andamento span{display:block;color:var(--suave);font-size:13px;font-weight:400}
+.convertendo{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;border:1px solid var(--azul);background:var(--campo);color:var(--suave);font-size:14px}
+.convertendo b{color:var(--azul);font-size:16px}
+.barras{display:flex;gap:3px;flex:none}
+.barras i{width:6px;height:24px;border-radius:0 0 3px 3px;background:var(--texto);animation:tecla 1s infinite}
+.barras i:nth-child(2){animation-delay:.15s}.barras i:nth-child(3){animation-delay:.3s}.barras i:nth-child(4){animation-delay:.45s}
+@keyframes tecla{0%,60%,100%{background:var(--texto)}25%{background:var(--azul)}}
+@media(prefers-reduced-motion:reduce){.barras i{animation:none}}
+#logs{align-self:center;width:auto;min-width:0;background:none;border:none;box-shadow:none;color:var(--suave);font-weight:400;text-decoration:underline}
 .pronto{margin:0 0 12px;font-weight:600;color:var(--texto);overflow-wrap:anywhere}
 .aviso{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px;overflow-wrap:anywhere}
 .nota{margin:10px 0 0;color:var(--suave);font-size:13px;overflow-wrap:anywhere}
@@ -46,6 +56,9 @@ TOPO = """<div id="topo">
 
 VAZIO = """<div class="vazio"><b>Nenhuma música convertida ainda</b>
 <span>Adicione a partitura e clique em Converter.</span></div>"""
+
+CONVERTENDO = """<div class="convertendo" role="status"><span class="barras" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+<span><b>Convertendo...</b> Pode levar alguns minutos. Não feche o Melodix.</span></div>"""
 
 TECLAS = """<div class="teclas"><span><kbd>F1</kbd> tocar</span><span><kbd>F2</kbd> parar</span>
 <span><kbd>F3</kbd> pausar</span><span><kbd>Esc</kbd> sair</span></div>"""
@@ -72,6 +85,11 @@ def fila(nomes):
     if len(nomes) < 2:
         return ""
     return '<ol class="fila">' + "".join(f"<li>{escape(n)}</li>" for n in nomes) + "</ol>"
+
+
+def falhou(mensagem):
+    return (f'<div class="falhou" role="alert"><b>Não deu para converter</b><p>{escape(mensagem)}</p>'
+            "<p>Se continuar, clique em Abrir registros e envie o arquivo mais recente.</p></div>")
 
 
 def resultado(titulo, i):

@@ -3,5 +3,7 @@ MELODIX - partitura para AutoHotkey
 Usar: abra Melodix.exe, arraste os prints ou o PDF, clique em Converter.
 Depois: "Abrir no AutoHotkey", clique no piano do jogo e aperte F1 (F2 para).
 
-Codigo-fonte: pasta codigo_fonte.
+Suas musicas: arquivos\saida (botao Abrir pasta).
+Deu problema? Botao Abrir registros: envie o arquivo mais recente.
+Codigo-fonte: arquivos\codigo_fonte.
 Usa HOMR e PyMuPDF (licenca AGPL-3.0).

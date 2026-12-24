@@ -3,6 +3,7 @@ __pycache__/
 build/
 dist/
 saida/
+logs/
 *.zip
 *.ahk
 !scripts/base_legato.ahk

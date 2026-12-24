@@ -15,7 +15,7 @@ rem o PyInstaller recria dist: o AutoHotkey entra depois
 "%PY%" preparar.py
 if errorlevel 1 goto erro
 echo Compactando...
-"%PY%" -c "import shutil; shutil.make_archive('dist/Melodix', 'zip', 'dist', 'Melodix')"
+"%PY%" -c "import shutil; shutil.make_archive('dist/Melodix', 'zip', 'dist/Melodix')"
 if errorlevel 1 goto erro
 echo.
 echo PRONTO: dist\Melodix.zip  (mande este arquivo; a pessoa extrai e abre Melodix.exe)

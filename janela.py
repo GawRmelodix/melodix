@@ -12,7 +12,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 DADOS = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Melodix"
-LOG = DADOS / "melodix.log"
 PORTA_ARQ = DADOS / "porta.txt"
 
 CARREGANDO = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Melodix</title>
@@ -34,19 +33,6 @@ setInterval(async()=>{
     'Está demorando mais que o normal. Se não abrir, feche esta janela e tente de novo.';
 },500);
 </script></html>"""
-
-
-def preparar_log():
-    """Sem console não há onde mostrar erros: eles vão para um arquivo."""
-    if sys.stdout is not None and sys.stderr is not None:
-        return
-    try:
-        DADOS.mkdir(parents=True, exist_ok=True)
-        saida = open(LOG, "w", encoding="utf-8", errors="replace", buffering=1)
-    except OSError:
-        saida = open(os.devnull, "w", encoding="utf-8")
-    sys.stdout = sys.stdout or saida
-    sys.stderr = sys.stderr or saida
 
 
 def _navegador():

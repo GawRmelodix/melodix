@@ -9,7 +9,7 @@ RapidOCR()(np.full((64, 256, 3), 255, np.uint8))
 
 if sys.platform == "win32":
     url = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.19/AutoHotkey_2.0.19.zip"
-    pasta = Path("dist/Melodix/AutoHotkey")
+    pasta = Path("dist/Melodix/arquivos/AutoHotkey")
     pasta.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url, timeout=120).read())) as z:
         for nome in z.namelist():

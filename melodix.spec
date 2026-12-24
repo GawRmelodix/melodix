@@ -26,14 +26,14 @@ versao = VSVersionInfo(ffi=FixedFileInfo(filevers=numeros, prodvers=numeros), ki
 a = Analysis(["app.py"], datas=datas, binaries=binaries, hiddenimports=hidden,
              module_collection_mode={"gradio": "py"})   # o Gradio lê o próprio código-fonte
 pyz = PYZ(a.pure)
-# sem console: a janela é a do janela.py, e os erros vão para %LOCALAPPDATA%\Melodix\melodix.log
+# sem console: a janela é a do janela.py, e os erros vão para arquivos/logs (registro.py)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name="Melodix", console=False, upx=False,
-          icon="melodix.ico", version=versao)
+          icon="melodix.ico", version=versao, contents_directory="arquivos")
 COLLECT(exe, a.binaries, a.datas, name="Melodix", upx=False)
 
 # código-fonte legível junto do programa (as licenças AGPL do HOMR e do PyMuPDF pedem o fonte)
-fonte = "dist/Melodix/codigo_fonte"
+fonte = "dist/Melodix/arquivos/codigo_fonte"
 shutil.copytree("scripts", fonte + "/scripts", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-for n in ("app.py", "janela.py", "visual.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
+for n in ("app.py", "janela.py", "visual.py", "registro.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
           "INICIAR.bat", "requirements.txt", "LEIA-ME.txt", "README.md", "LICENSE"):
     shutil.copy(n, fonte)

@@ -10,7 +10,7 @@ import pymupdf
 import requests
 from PIL import Image, ImageFilter, ImageOps
 
-from scripts import andamento, instrumentos
+from scripts import andamento, instrumentos, midi
 
 HERE = Path(__file__).resolve().parent
 CONGELADO = getattr(sys, "frozen", False)
@@ -1261,7 +1261,7 @@ def title_of(filename):
     return f"{s} musica" if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", s) else s
 
 
-def midi_to_ahk(mids, title, work, keys=61, bpm=None):
+def midi_to_ahk(mids, title, work, keys=61, bpm=None, lento="1.05"):
     work = Path(work)
     merged, arranged, js = work / "merged.mid", work / "arranged.mid", work / "arranged.json"
     run("merge_mid.py", merged, *mids)
@@ -1275,7 +1275,7 @@ def midi_to_ahk(mids, title, work, keys=61, bpm=None):
         m.save(merged)
     lo, hi = (21, 108) if keys == 88 else (36, 96)
     run("arrange_keys.py", merged, arranged, js, lo, hi)
-    env = {"LO": str(lo), "HI": str(hi), "SLOW": "1.0" if bpm else "1.05"}
+    env = {"LO": str(lo), "HI": str(hi), "SLOW": "1.0" if bpm else lento}
     base = HERE / "base_legato.ahk"
     out = work / f"{title}.ahk"
     log = run("build_gen.py", js, title, out, base, **env)
@@ -1399,9 +1399,7 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
     xml_to_mid(paginas, mid, state, model)
     mids = [mid]
     progress(0.92, "Gerando .ahk")
-    # title_of espera um nome de arquivo: barras viram espaço e ".x" protege pontos ("Mr. Brightside")
-    titulo = title_of(re.sub(r"[\\/]", " ", nome).strip() + ".x" if nome and nome.strip() else files[0])
-    out, info = midi_to_ahk(mids, titulo, work, keys, bpm)
+    out, info = midi_to_ahk(mids, _titulo(nome, files[0]), work, keys, bpm)
     if state.get("ollama_blocos_falhos"):
         avisos.append(f"Ollama falhou em {state['ollama_blocos_falhos']} trecho(s): {state['ollama_motivo']}")
     irregulares = state.get("irregulares", [])
@@ -1410,6 +1408,37 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
         avisos.append(f"{len(irregulares)} compasso(s) com duração diferente da fórmula: {lista}.")
     if bpm_imagem and state.get("usou_bpm_texto"):
         avisos.append(f"BPM {bpm_imagem} lido da imagem. Confira.")
+    out, salvo = _entregar(out, avisos)
+    info.update(andamento=state.get("andamento", []), salvo=salvo, paginas=len(pages), avisos=avisos, correcoes=state.get("correcoes", 0),
+                ollama=None if not model else not state.get("ollama_falhou"))
+    return out, info
+
+
+def _titulo(nome, arquivo):
+    # title_of espera um nome de arquivo: barras viram espaço e ".x" protege pontos ("Mr. Brightside")
+    return title_of(re.sub(r"[\\/]", " ", nome).strip() + ".x" if nome and nome.strip() else arquivo)
+
+
+def convert_midi(arquivo, keys=61, bpm=None, progress=lambda f, m: None, nome=None):
+    """MIDI pronto -> .ahk, sem passar pela leitura de partitura. Toca na velocidade exata do arquivo."""
+    work = _pasta_temp()
+    try:
+        progress(0.1, "Lendo o MIDI")
+        limpo = work / "limpo.mid"
+        avisos, bpms = midi.preparar(arquivo, limpo)
+        progress(0.5, "Gerando .ahk")
+        out, info = midi_to_ahk([limpo], _titulo(nome, arquivo), work, keys, bpm, lento="1.0")
+        out, salvo = _entregar(out, avisos)
+        # gravação ao vivo muda de BPM o tempo todo: a lista não ajudaria
+        info.update(andamento=[] if bpm or len(bpms) > 12 else bpms, salvo=salvo, paginas=None, avisos=avisos,
+                    correcoes=0, ollama=None)
+        return out, info
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _entregar(out, avisos):
+    """Salva em saida/; se não der, numa pasta temporária. Devolve (arquivo, texto do lugar ou None)."""
     salvo = None
     try:
         out = salvo = _salvar(out)
@@ -1417,6 +1446,4 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
         avisos.append(f"Não consegui salvar em {SAIDA}: {e}. Use o botão Baixar.")
         # a pasta de trabalho é apagada: guarda uma cópia na pasta temporária, que o Gradio pode servir
         out = _salvar(out, Path(tempfile.gettempdir()) / "songahk_saida")
-    info.update(andamento=state.get("andamento", []), salvo=str(salvo) if salvo else None, paginas=len(pages), avisos=avisos, correcoes=state.get("correcoes", 0),
-                ollama=None if not model else not state.get("ollama_falhou"))
-    return out, info
+    return out, str(salvo) if salvo else None

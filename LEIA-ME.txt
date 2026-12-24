@@ -1,6 +1,8 @@
 MELODIX - partitura para AutoHotkey
 
 Usar: abra Melodix.exe, arraste os prints ou o PDF, clique em Converter.
+Ou clique em "Converter um arquivo MIDI" e escolha um .mid.
+Quer ouvir antes? Clique em "Ver no piano".
 Depois: "Abrir no AutoHotkey", clique no piano do jogo e aperte F1 (F2 para).
 
 Suas musicas: arquivos\saida (botao Abrir pasta).

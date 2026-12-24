@@ -20,6 +20,14 @@ O AutoHotkey já vem junto. O script gerado pede permissão de administrador, po
 
 O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. As músicas convertidas ficam em `arquivos\saida`; o botão **Abrir pasta** leva até lá.
 
+## Converter um MIDI
+
+Clique em **Converter um arquivo MIDI** e escolha um `.mid`. Não usa a leitura de partitura, então fica pronto em segundos e toca na velocidade do arquivo. Se o MIDI tiver outros instrumentos, só a parte do piano é usada.
+
+## Ver no piano
+
+Depois de converter, **Ver no piano** abre um teclado igual ao do jogo tocando a prévia, com as mesmas teclas e tempos do `.ahk`. Dá para pausar, pular pela barra e tocar junto com o mouse ou o teclado. **Voltar** leva de volta para baixar.
+
 ## Se der problema
 
 Clique em **Deu problema? Abrir registros**, no fim da tela, e envie o arquivo mais recente. Ele tem a versão do Windows, os ajustes, o nome da música e dos arquivos e os erros, mas não a partitura. Se o programa nem abrir, a pasta é `arquivos\logs`: ela fica escondida, então cole o caminho na barra de endereço do Explorador.

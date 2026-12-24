@@ -55,7 +55,7 @@ TOPO = """<div id="topo">
 <div><h1>Melodix</h1><p>Da partitura para o piano do jogo</p></div><span class="versao">v{versao}</span></div>"""
 
 VAZIO = """<div class="vazio"><b>Nenhuma música convertida ainda</b>
-<span>Adicione a partitura e clique em Converter.</span></div>"""
+<span>Adicione a partitura e clique em Converter, ou escolha um MIDI.</span></div>"""
 
 CONVERTENDO = """<div class="convertendo" role="status"><span class="barras" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 <span><b>Convertendo...</b> Pode levar alguns minutos. Não feche o Melodix.</span></div>"""
@@ -99,16 +99,18 @@ def resultado(titulo, i):
     if i["confirmadas"] < i["notas"]:
         avisos.insert(0, f"{i['notas'] - i['confirmadas']} nota(s) a menos: notas quase simultâneas na mesma tecla "
                          "ou acorde apertado demais.")
-    numeros = ((i["notas"], "notas lidas"), (i["confirmadas"], "notas que vão tocar"),
-               (i["paginas"], "página" if i["paginas"] == 1 else "páginas"), (f"{i['pico']}/s", "pico de teclas"))
+    midi = i["paginas"] is None
+    numeros = [(i["notas"], "notas lidas"), (i["confirmadas"], "notas que vão tocar"), (f"{i['pico']}/s", "pico de teclas")]
+    if not midi:
+        numeros.insert(2, (i["paginas"], "página" if i["paginas"] == 1 else "páginas"))
     html = f'<p class="pronto">{escape(titulo)}</p><div class="numeros">'
     html += "".join(f"<div><b>{escape(str(n))}</b><span>{r}</span></div>" for n, r in numeros) + "</div>"
     if i.get("andamento"):
-        html += (f'<p class="andamento"><span>BPM da partitura</span>'
+        html += (f'<p class="andamento"><span>BPM {"do MIDI" if midi else "da partitura"}</span>'
                  f'{" → ".join(map(str, i["andamento"]))}</p>')
     html += "".join(f'<p class="aviso">{escape(str(a))}</p>' for a in avisos)
     if i["presas"]:
         html += f'<p class="aviso">{i["presas"]} tecla(s) podem ficar presas.</p>'
     if i["salvo"]:
         html += f'<p class="nota">Salvo em {escape(i["salvo"])}</p>'
-    return html + '<p class="nota">A leitura pode errar notas ou ritmo. Ouça e confira.</p>'
+    return html if midi else html + '<p class="nota">A leitura pode errar notas ou ritmo. Ouça e confira.</p>'

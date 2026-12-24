@@ -1,16 +1,20 @@
 """A tela do Melodix e o que cada botão faz."""
+import json
 import os
 import subprocess
 import time
+from html import escape
 from pathlib import Path
 
 import gradio as gr
 
+import piano
 import registro
 import visual
 from janela import encerrar
+from scripts import previa
 from scripts.instrumentos import NaoEhPiano
-from scripts.pipeline import SAIDA, convert
+from scripts.pipeline import SAIDA, convert, convert_midi
 from versao import BASE, VERSAO
 
 JANELA = None                   # preenchida por servir()
@@ -20,24 +24,40 @@ AHK = BASE / "AutoHotkey" / "AutoHotkey64.exe"
 
 def falha(mensagem, titulo=None):
     """Mostra o erro no painel. Não usa raise: o Gradio pararia ali e a tela ficaria em "Convertendo"."""
-    return gr.update(value=None, interactive=False), visual.falhou(mensagem, titulo), None, gr.update(interactive=False)
+    return gr.update(value=None, interactive=False), visual.falhou(mensagem, titulo), None, *[gr.update(interactive=False)] * 2
 
 
 def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
     if not files:
         return falha("Adicione um print ou PDF da partitura.")
-    inicio = time.monotonic()
     registro.anotar(f"Conversão: {[(os.path.basename(f), os.path.getsize(f)) for f in files]} | nome={nome!r} | "
                     f"{keys} | BPM={bpm} | páginas={columns} | armadura={armadura}")
+
+    return _rodar(lambda etapa: convert(files, 88 if keys.startswith("88") else 61, bpm if bpm and bpm > 0 else None,
+                                        {"Automático": "auto"}.get(columns, columns), etapa,
+                                        None if armadura == "Automática" else int(armadura), nome=nome),
+                  progress, "Tente outro print com mais zoom.")
+
+
+def go_midi(arquivo, nome, keys, bpm, progress=gr.Progress()):
+    if not arquivo:
+        return falha("Escolha um arquivo MIDI.")
+    registro.anotar(f"MIDI: {(os.path.basename(arquivo), os.path.getsize(arquivo))} | nome={nome!r} | {keys} | BPM={bpm}")
+    return _rodar(lambda etapa: convert_midi(arquivo, 88 if keys.startswith("88") else 61,
+                                             bpm if bpm and bpm > 0 else None, etapa, nome=nome),
+                  progress, "Tente outro arquivo.")
+
+
+def _rodar(converter, progress, dica):
+    """Roda a conversão, anota cada etapa e devolve o que a tela mostra."""
+    inicio = time.monotonic()
 
     def etapa(fracao, texto):
         registro.anotar(f"{fracao:.0%} {texto}")
         progress(fracao, desc=texto)
 
     try:
-        out, i = convert(files, 88 if keys.startswith("88") else 61, bpm if bpm and bpm > 0 else None,
-                         {"Automático": "auto"}.get(columns, columns), etapa,
-                         None if armadura == "Automática" else int(armadura), nome=nome)
+        out, i = converter(etapa)
     except NaoEhPiano as e:
         registro.anotar(f"Não é de piano: {e}")
         return falha(str(e), "Isso não é de piano")
@@ -45,10 +65,10 @@ def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
         registro.erro(f"FALHOU em {time.monotonic() - inicio:.0f}s")
         # RuntimeError traz mensagem escrita para o usuário; o resto é inesperado
         return falha(str(e) if isinstance(e, RuntimeError) else
-                     f"Não consegui converter ({type(e).__name__}: {e}). Tente outro print com mais zoom.")
+                     f"Não consegui converter ({type(e).__name__}: {e}). {dica}")
     registro.anotar(f"Pronto em {time.monotonic() - inicio:.0f}s: {i}")
     return (gr.update(value=str(out), interactive=True), visual.resultado(Path(out).stem, i), str(out),
-            gr.update(interactive=True))
+            *[gr.update(interactive=True)] * 2)
 
 
 def tocar(caminho):
@@ -65,6 +85,19 @@ def tocar(caminho):
     else:
         raise gr.Error("AutoHotkey não encontrado.")
     gr.Info("Script aberto. Clique no piano do jogo e aperte F1 (F2 para).")
+
+
+def ver_no_piano(caminho):
+    """Prepara a prévia: as mesmas teclas e tempos que o .ahk manda para o jogo."""
+    if not caminho or not os.path.isfile(caminho):
+        raise gr.Error("Converta uma música primeiro.")
+    try:
+        notas = previa.ler(caminho)
+    except Exception as e:
+        registro.erro("Prévia no piano falhou")
+        raise gr.Error(str(e) if isinstance(e, RuntimeError) else "Não consegui montar a prévia dessa música.")
+    registro.anotar(f"Prévia no piano: {len(notas)} teclas")
+    return f"<h2>{escape(Path(caminho).stem)}</h2>", json.dumps(notas, separators=(",", ":"))
 
 
 def abrir_pasta():
@@ -95,55 +128,72 @@ def ordem(files):
 
 with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete_cache=(3600, 86400)) as demo:
     gr.HTML(visual.TOPO.format(versao=VERSAO), padding=False)
-    tipos = [".png", ".jpg", ".jpeg", ".pdf"]
-    with gr.Row(equal_height=False):
-        with gr.Column(scale=1, min_width=340, elem_classes="painel"):
-            gr.HTML("<h2>Partitura</h2>", padding=False)
-            files = gr.File(label="Prints ou PDF, na ordem da música", file_count="multiple", file_types=tipos,
-                            type="filepath", allow_reordering=True, height=190)
-            fila = gr.HTML(visible=False, padding=False)
-            mais = gr.UploadButton("Adicionar mais páginas", file_count="multiple", file_types=tipos, type="filepath",
-                                   size="sm")
-            nome = gr.Textbox(label="Nome da música", placeholder="Vazio usa o nome do primeiro arquivo", max_lines=1)
-            with gr.Accordion("Ajustes", open=False):
-                keys = gr.Radio(["61 teclas", "88 teclas"], value="61 teclas", label="Teclado do jogo")
-                bpm = gr.Number(label="BPM", info="Vazio segue a partitura, com as mudanças e os accel. (5% mais lento)", value=None,
-                                minimum=0, maximum=400)
-                columns = gr.Dropdown(["Automático", "1", "2", "3"], value="Automático", label="Páginas lado a lado")
-                armadura = gr.Dropdown([("Automática", "Automática")] +
-                                       [(f"{abs(n)} {'♯' if n > 0 else '♭'}" if n else "Sem acidentes", str(n))
-                                        for n in range(-7, 8)], value="Automática", label="Armadura")
-            btn = gr.Button("Converter", variant="primary", elem_id="converter")
-        with gr.Column(scale=1, min_width=340, elem_classes="painel"):
-            gr.HTML("<h2>Resultado</h2>", padding=False)
-            estado = gr.HTML(visual.CONVERTENDO, visible=False, padding=False)
-            info = gr.HTML(visual.VAZIO, elem_id="resultado", padding=False)
-            play = gr.Button("Abrir no AutoHotkey", variant="primary", interactive=False)
-            with gr.Row():
-                dl = gr.DownloadButton("Baixar .ahk", interactive=False)
-                pasta = gr.Button("Abrir pasta")
-            gr.HTML(visual.TECLAS, padding=False)
-    logs = gr.Button("Deu problema? Abrir registros", size="sm", elem_id="logs")
-    sair = gr.Button("Encerrar o Melodix", size="sm", visible=False)
+    with gr.Column(elem_id="tela-principal"):
+        tipos = [".png", ".jpg", ".jpeg", ".pdf"]
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=1, min_width=340, elem_classes="painel"):
+                gr.HTML("<h2>Partitura</h2>", padding=False)
+                files = gr.File(label="Prints ou PDF, na ordem da música", file_count="multiple", file_types=tipos,
+                                type="filepath", allow_reordering=True, height=190)
+                fila = gr.HTML(visible=False, padding=False)
+                mais = gr.UploadButton("Adicionar mais páginas", file_count="multiple", file_types=tipos, type="filepath",
+                                       size="sm")
+                nome = gr.Textbox(label="Nome da música", placeholder="Vazio usa o nome do primeiro arquivo", max_lines=1)
+                with gr.Accordion("Ajustes", open=False):
+                    keys = gr.Radio(["61 teclas", "88 teclas"], value="61 teclas", label="Teclado do jogo")
+                    bpm = gr.Number(label="BPM", info="Vazio segue a partitura (5% mais lento) ou o MIDI, com as mudanças", value=None,
+                                    minimum=0, maximum=400)
+                    columns = gr.Dropdown(["Automático", "1", "2", "3"], value="Automático", label="Páginas lado a lado")
+                    armadura = gr.Dropdown([("Automática", "Automática")] +
+                                           [(f"{abs(n)} {'♯' if n > 0 else '♭'}" if n else "Sem acidentes", str(n))
+                                            for n in range(-7, 8)], value="Automática", label="Armadura")
+                btn = gr.Button("Converter", variant="primary", elem_id="converter")
+                midi = gr.UploadButton("Converter um arquivo MIDI", file_count="single", file_types=[".mid", ".midi"],
+                                       type="filepath", elem_id="midi")
+            with gr.Column(scale=1, min_width=340, elem_classes="painel"):
+                gr.HTML("<h2>Resultado</h2>", padding=False)
+                estado = gr.HTML(visual.CONVERTENDO, visible=False, padding=False)
+                info = gr.HTML(visual.VAZIO, elem_id="resultado", padding=False)
+                play = gr.Button("Abrir no AutoHotkey", variant="primary", interactive=False)
+                ver = gr.Button("Ver no piano", interactive=False, elem_id="ver")
+                with gr.Row():
+                    dl = gr.DownloadButton("Baixar .ahk", interactive=False)
+                    pasta = gr.Button("Abrir pasta")
+                gr.HTML(visual.TECLAS, padding=False)
+        logs = gr.Button("Deu problema? Abrir registros", size="sm", elem_id="logs")
+        sair = gr.Button("Encerrar o Melodix", size="sm", visible=False)
+    with gr.Column(elem_id="tela-piano", elem_classes="painel"):
+        with gr.Row(elem_id="piano-topo"):
+            voltar = gr.Button("← Voltar", size="sm", scale=0, min_width=110, elem_id="voltar")
+            titulo = gr.HTML(padding=False)
+        gr.HTML(piano.HTML, padding=False)
+        previa_dados = gr.Textbox(visible="hidden", container=False)
     gerado = gr.State()
 
     def limpar():
-        return gr.update(value=None, interactive=False), visual.VAZIO, None, gr.update(interactive=False)
+        return gr.update(value=None, interactive=False), visual.VAZIO, None, *[gr.update(interactive=False)] * 2
 
     def comecar():
-        return *limpar(), gr.update(visible=True), gr.update(value="Convertendo...", interactive=False)
+        return *limpar(), gr.update(visible=True), gr.update(value="Convertendo...", interactive=False), gr.update(interactive=False)
 
     def terminar():
-        return gr.update(visible=False), gr.update(value="Converter", interactive=True)
+        return gr.update(visible=False), gr.update(value="Converter", interactive=True), gr.update(interactive=True)
 
-    saidas = [dl, info, gerado, play]
+    saidas = [dl, info, gerado, play, ver]
     files.change(limpar, None, saidas, show_progress="hidden").then(ordem, files, fila, show_progress="hidden")
     mais.upload(adicionar, [files, mais], files)
-    conversao = btn.click(comecar, None, [*saidas, estado, btn], show_progress="hidden").then(
-        go, [files, nome, keys, bpm, columns, armadura], saidas, show_progress_on=info)
-    conversao.success(terminar, None, [estado, btn], show_progress="hidden")
-    conversao.failure(terminar, None, [estado, btn], show_progress="hidden")
+    trava = [estado, btn, midi]
+    for conversao in (
+            btn.click(comecar, None, [*saidas, *trava], show_progress="hidden").then(
+                go, [files, nome, keys, bpm, columns, armadura], saidas, show_progress_on=info),
+            midi.upload(comecar, None, [*saidas, *trava], show_progress="hidden").then(
+                go_midi, [midi, nome, keys, bpm], saidas, show_progress_on=info)):
+        conversao.success(terminar, None, trava, show_progress="hidden")
+        conversao.failure(terminar, None, trava, show_progress="hidden")
     play.click(tocar, gerado, None)
+    ver.click(ver_no_piano, gerado, [titulo, previa_dados], show_progress="hidden").success(
+        None, previa_dados, None, js="d => window.melodixPiano.abrir(d)")
+    voltar.click(None, None, None, js="() => window.melodixPiano.fechar()")
     pasta.click(abrir_pasta, None, None)
     logs.click(abrir_logs, None, None)
     # numa aba comum não dá para saber quando a pessoa fechou: aí aparece o botão de encerrar
@@ -159,4 +209,5 @@ def servir(jan):
     except OSError as e:
         print(f"Aviso: não consegui criar {SAIDA}: {e}")
     demo.queue().launch(server_name="127.0.0.1", server_port=jan.porta, inbrowser=False, quiet=True,
-                        prevent_thread_lock=True, allowed_paths=[str(SAIDA)], theme=visual.tema(), css=visual.CSS)
+                        prevent_thread_lock=True, allowed_paths=[str(SAIDA)], theme=visual.tema(), css=visual.CSS + piano.CSS,
+                        head=piano.HEAD)

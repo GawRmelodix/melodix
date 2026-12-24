@@ -7,6 +7,7 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
                                                  VarStruct, VSVersionInfo)
 
 datas = [("scripts/" + n, "scripts") for n in ("arrange_keys.py", "build_gen.py", "merge_mid.py", "base_legato.ahk")]
+datas += [("melodix.ico", ".")]
 binaries, hidden = [], ["mido", "pymupdf"]
 for pacote in ("homr", "rapidocr", "gradio", "gradio_client", "safehttpx", "groovy", "onnxruntime"):
     d, b, h = collect_all(pacote, include_py_files=True)
@@ -14,7 +15,7 @@ for pacote in ("homr", "rapidocr", "gradio", "gradio_client", "safehttpx", "groo
 for pacote in ("gradio", "gradio_client", "safehttpx", "groovy", "homr"):
     datas += copy_metadata(pacote)
 
-VERSAO = re.search(r'^VERSAO = "([\d.]+)"', open("app.py", encoding="utf-8").read(), re.M)[1]
+VERSAO = re.search(r'^VERSAO = "([\d.]+)"', open("versao.py", encoding="utf-8").read(), re.M)[1]
 numeros = tuple(map(int, VERSAO.split("."))) + (0,)
 versao = VSVersionInfo(ffi=FixedFileInfo(filevers=numeros, prodvers=numeros), kids=[
     StringFileInfo([StringTable("041604B0", [
@@ -32,8 +33,8 @@ exe = EXE(pyz, a.scripts, exclude_binaries=True, name="Melodix", console=False, 
 COLLECT(exe, a.binaries, a.datas, name="Melodix", upx=False)
 
 # código-fonte legível junto do programa (as licenças AGPL do HOMR e do PyMuPDF pedem o fonte)
-fonte = "dist/Melodix/arquivos/codigo_fonte"
+fonte = DISTPATH + "/Melodix/arquivos/codigo_fonte"
 shutil.copytree("scripts", fonte + "/scripts", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-for n in ("app.py", "janela.py", "visual.py", "registro.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
+for n in ("app.py", "versao.py", "tela.py", "janela.py", "visual.py", "registro.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
           "INICIAR.bat", "requirements.txt", "LEIA-ME.txt", "README.md", "LICENSE"):
     shutil.copy(n, fonte)

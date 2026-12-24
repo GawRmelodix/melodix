@@ -1,4 +1,5 @@
-"""Janela própria do Melodix: sem console, usando o Edge ou o Chrome em modo aplicativo."""
+"""Janela do Melodix: pertence ao próprio programa (WebView2, que já vem no Windows 11 e no 10 atualizado).
+Se ela não puder abrir, usa o Edge ou o Chrome em modo aplicativo."""
 import os
 import shutil
 import socket
@@ -10,6 +11,9 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import registro
+from versao import BASE
 
 DADOS = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Melodix"
 PORTA_ARQ = DADOS / "porta.txt"
@@ -28,7 +32,9 @@ h1{margin:0;font-size:30px;font-weight:650}p{margin:0;color:#c3b8e0}
 <script>
 const inicio=Date.now();
 setInterval(async()=>{
-  try{const r=await fetch('/config',{cache:'no-store'});if(r.ok)location.replace('/?__theme=dark')}catch(e){}
+  try{const r=await fetch('/config',{cache:'no-store'});if(r.ok)location.replace('/?__theme=dark');
+    if(r.status===500)document.getElementById('m').textContent=
+      'O Melodix não conseguiu abrir. Envie o arquivo mais recente da pasta arquivos\\\\logs.'}catch(e){}
   if(Date.now()-inicio>90000)document.getElementById('m').textContent=
     'Está demorando mais que o normal. Se não abrir, feche esta janela e tente de novo.';
 },500);
@@ -68,6 +74,45 @@ def _ja_aberto():
         return None
 
 
+def _tem_webview2():
+    import winreg
+    chave = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    for raiz, pasta in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\"), (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\"),
+                        (winreg.HKEY_CURRENT_USER, "Software\\")):
+        try:
+            with winreg.OpenKey(raiz, pasta + chave) as k:
+                if winreg.QueryValueEx(k, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def _trazer_para_frente():
+    """Mostra a janela que já está aberta. False se não achar."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    u.FindWindowExW.restype = wintypes.HWND
+    u.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    for f in (u.IsIconic, u.SetForegroundWindow):
+        f.argtypes = [wintypes.HWND]
+    u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    classe = ctypes.create_unicode_buffer(256)
+    hwnd = None
+    while hwnd := u.FindWindowExW(None, hwnd, None, "Melodix"):
+        u.GetClassNameW(hwnd, classe, 256)
+        if classe.value.startswith("WindowsForms"):     # uma pasta "Melodix" aberta tem o mesmo título
+            break
+    if not hwnd:
+        return False
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)
+    u.SetForegroundWindow(hwnd)
+    return True
+
+
 def encerrar():
     """Fecha o programa e uma conversão em andamento, mas deixa o AutoHotkey tocando."""
     try:
@@ -91,7 +136,7 @@ class _Carregando(BaseHTTPRequestHandler):
     def do_GET(self):
         inicio = self.path.split("?")[0] == "/"
         corpo = CARREGANDO.encode("utf-8") if inicio else b""
-        self.send_response(200 if inicio else 404)
+        self.send_response(200 if inicio else 500 if self.server.falhou else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corpo)))
         self.send_header("Cache-Control", "no-store")
@@ -108,7 +153,7 @@ class Janela:
     def __init__(self):
         DADOS.mkdir(parents=True, exist_ok=True)
         if url := _ja_aberto():
-            _abrir(url + "?__theme=dark") or webbrowser.open(url)
+            _trazer_para_frente() or _abrir(url + "?__theme=dark") or webbrowser.open(url)
             sys.exit(0)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -116,11 +161,39 @@ class Janela:
         self.url = f"http://127.0.0.1:{self.porta}/"
         self.no_navegador = False      # True = aberto numa aba comum, que não avisa quando é fechada
         self.servidor = ThreadingHTTPServer(("127.0.0.1", self.porta), _Carregando)
+        self.servidor.falhou = False   # True = a tela não carregou, e a página de espera avisa
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
         PORTA_ARQ.write_text(str(self.porta))
-        threading.Thread(target=self._vigiar, daemon=True).start()
 
-    def _vigiar(self):
+    def mostrar(self, servir):
+        """Abre a janela e só volta quando ela é fechada; `servir(self)` carrega a tela em paralelo."""
+        threading.Thread(target=servir, args=(self,), daemon=True).start()
+        try:
+            abriu = self._propria()
+        except Exception as e:
+            registro.anotar(f"Janela própria não abriu: {type(e).__name__}: {e}")
+            abriu = False
+        if not abriu:
+            self._no_navegador()
+        encerrar()
+
+    def _propria(self):
+        if not _tem_webview2():
+            registro.anotar("WebView2 não instalado: usando o Edge ou o Chrome")
+            return False
+        # o Windows marca como "da internet" o que sai de um zip baixado, e o .NET se recusa a carregar as
+        # bibliotecas da janela; esta opção do .NET vale só para este processo
+        os.environ["COMPLUS_LoadFromRemoteSources"] = "1"
+        import webview
+        webview.settings["ALLOW_DOWNLOADS"] = True
+        janela = webview.create_window("Melodix", self.url, width=1160, height=840, min_size=(420, 560),
+                                       background_color="#1a1130", text_select=True)
+        carregou = threading.Event()
+        janela.events.loaded += lambda: carregou.set()
+        webview.start(gui="edgechromium", storage_path=str(DADOS / "tela"), icon=str(BASE / "melodix.ico"))
+        return carregou.is_set()
+
+    def _no_navegador(self):
         inicio = time.monotonic()
         processo = _abrir(self.url)
         if processo:
@@ -128,8 +201,7 @@ class Janela:
         if not processo or time.monotonic() - inicio < 3:   # não abriu: usa o navegador padrão
             self.no_navegador = True
             webbrowser.open(self.url)
-            return
-        encerrar()
+            threading.Event().wait()                        # até a pessoa clicar em Encerrar
 
     def liberar_porta(self):
         self.servidor.shutdown()

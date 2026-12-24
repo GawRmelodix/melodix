@@ -7,7 +7,7 @@ CSS = """
 :root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff}
 html{color-scheme:dark;background:var(--fundo)}
 body,gradio-app,.gradio-container{background:var(--fundo)!important;color:var(--texto)}
-.gradio-container{max-width:1120px!important;margin:0 auto!important;padding:0!important}
+.gradio-container{width:100%!important;max-width:1120px!important;margin:0 auto!important;padding:0!important}
 .gradio-container main{max-width:none!important;padding:0 8px!important}
 .painel .html-container{padding:0!important}
 footer{display:none!important}

@@ -10,6 +10,8 @@ import pymupdf
 import requests
 from PIL import Image, ImageFilter, ImageOps
 
+from scripts import andamento
+
 HERE = Path(__file__).resolve().parent
 CONGELADO = getattr(sys, "frozen", False)     # .exe: saida/ fica ao lado dele, não dentro de _internal
 SAIDA = (Path(sys.executable).parent if CONGELADO else HERE.parent) / "saida"
@@ -596,7 +598,8 @@ def transcribe(png, outdir):
                            "Conecte e tente de novo.")
     if sys.stderr:
         print(log[-3000:], file=sys.stderr)
-    raise RuntimeError(f"O HOMR falhou na página {png.stem}. Os detalhes estão na janela preta do programa.")
+    raise RuntimeError(f"O HOMR falhou na página {png.stem}. Tente um print com mais zoom. "
+                       r"Os detalhes estão em %LOCALAPPDATA%\Melodix\melodix.log.")
 
 
 # ---------- segunda tentativa ----------
@@ -1007,7 +1010,7 @@ def xml_to_mid(paginas, out, state, model=None):
     """paginas: [(número, origem, caminho do MusicXML ou None)]. Gera um único MIDI,
     com ritornelos, casas e ligaduras resolvidos entre páginas."""
     avisos = state.setdefault("avisos", [])
-    todos, contagem = [], {}
+    todos, contagem, marcas = [], {}, []
     for pagina, origem, path in paginas:
         rotulo = f"Página {pagina} ({origem})"
         antes = dict(state.get("keys", {}).get(0, {}))
@@ -1046,10 +1049,29 @@ def xml_to_mid(paginas, out, state, model=None):
             m["pagina"] = pagina
             m["n"] += contagem.get(pagina, 0)     # continua a contagem do recorte anterior
         contagem[pagina] = contagem.get(pagina, 0) + len(measures)
+        lidas, vistos = state.get("marcas", {}).get(path, ([], 0))
+        if lidas and measures:
+            if vistos != len(measures):     # HOMR juntou ou partiu compassos: posição aproximada
+                avisos.append(f"{rotulo}: contei {vistos} compassos na imagem e {len(measures)} na leitura; "
+                              "as mudanças de BPM podem estar um pouco fora do lugar.")
+            for i, fracao, tipo, valor in lidas:
+                i = min(len(measures) - 1, round(i * len(measures) / vistos))
+                marcas.append((len(todos) + i, fracao, tipo, valor))
         todos += measures
     if not any(m["notas"] for m in todos):
         raise RuntimeError("Nenhuma nota reconhecida.")
 
+    if marcas and not state.get("bpm_manual"):
+        numeros = [m[3] for m in marcas if m[2] == "bpm"]
+        no_inicio = [v for p, v in todos[0]["tempos"] if p == 0]
+        inicial = (no_inicio or [state.get("bpm_texto") or (numeros or [120])[0]])[0]
+        incertas = andamento.aplicar(todos, marcas, inicial)
+        if incertas:
+            avisos.append(f"{incertas} accel./rit. sem BPM de chegada na partitura: usei 20% de mudança. Confira.")
+        if not numeros and not no_inicio and not state.get("bpm_texto"):
+            avisos.append("BPM inicial não encontrado na partitura: usado 120. Digite o BPM se for outro.")
+        state["andamento"] = [round(v) for v in (numeros if marcas[0][:3] == (0, 0.0, "bpm")
+                                                 else [inicial, *numeros])]
     notes, tempos = {"RH": [], "LH": []}, []
     offset, open_ties = Fraction(0), {}
     for i in play_order([m["el"] for m in todos]):
@@ -1144,6 +1166,19 @@ def _bpm_ocr(caminho):
     except Exception:
         pass
     return None
+
+
+def _marcas_de_andamento(caminho):
+    """Marcas de BPM, accel. e rit. da página. ([], 0) se não der para ler: a conversão segue sem elas."""
+    try:
+        with Image.open(caminho) as img:
+            g = np.array(img.convert("L"))
+        espacos = [p[4] for p in _pautas_pdf(g) or _pautas(g)]
+        return andamento.ler_marcas(caminho, float(np.median(espacos))) if espacos else ([], 0)
+    except Exception as e:
+        if sys.stderr:
+            print(f"Marcas de andamento não lidas: {type(e).__name__}: {e}", file=sys.stderr)
+        return [], 0
 
 
 def _bpm_da_imagem(caminho, model):
@@ -1317,6 +1352,8 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
                          f"Conferindo a página {i + 1} (baixa resolução)")
                 state.setdefault("votos", {})[xml] = _leituras_extras(Path(parte), work / f"omr{i:03d}_{j}")
             state.setdefault("imagens", {})[xml] = str(parte)
+            if xml is not None and not bpm:
+                state.setdefault("marcas", {})[xml] = _marcas_de_andamento(parte)
             paginas.append((i + 1, f"{origens[i]} {trecho}".strip(), xml))
     progress(0.87, f"Montando MIDI{' + Ollama' if model else ''}")
     mid = work / "completo.mid"
@@ -1341,6 +1378,6 @@ def _converter(work, files, keys, bpm, columns, progress, fifths, model, nome=No
         avisos.append(f"Não consegui salvar em {SAIDA}: {e}. Use o botão Baixar.")
         # a pasta de trabalho é apagada: guarda uma cópia na pasta temporária, que o Gradio pode servir
         out = _salvar(out, Path(tempfile.gettempdir()) / "songahk_saida")
-    info.update(salvo=str(salvo) if salvo else None, paginas=len(pages), avisos=avisos, correcoes=state.get("correcoes", 0),
+    info.update(andamento=state.get("andamento", []), salvo=str(salvo) if salvo else None, paginas=len(pages), avisos=avisos, correcoes=state.get("correcoes", 0),
                 ollama=None if not model else not state.get("ollama_falhou"))
     return out, info

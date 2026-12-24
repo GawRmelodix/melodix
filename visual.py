@@ -1,0 +1,94 @@
+"""Aparência do Melodix: tema, CSS e os trechos de HTML da tela."""
+from html import escape
+
+import gradio as gr
+
+CSS = """
+:root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff}
+html{color-scheme:dark;background:var(--fundo)}
+body,gradio-app,.gradio-container{background:var(--fundo)!important;color:var(--texto)}
+.gradio-container{max-width:1120px!important;margin:0 auto!important;padding:0!important}
+.gradio-container main{max-width:none!important;padding:0 8px!important}
+.painel .html-container{padding:0!important}
+footer{display:none!important}
+#topo{display:flex;align-items:center;gap:14px;padding:2px 0 8px}
+#topo svg{width:44px;height:44px;flex:none}
+#topo h1{margin:0;font-size:25px;line-height:1.15;font-weight:650;color:var(--texto)}
+#topo p{margin:2px 0 0;color:var(--suave);font-size:14px}
+#topo .versao{margin-left:auto;color:var(--suave);font-size:13px}
+.painel{gap:14px!important;background:var(--painel)!important;border:1px solid var(--linha)!important;border-radius:14px!important;padding:18px!important}
+.painel h2{margin:0;font-size:16px;font-weight:600;color:var(--texto)}
+#converter{min-height:50px;font-size:16px;font-weight:650}
+#resultado{min-height:230px}
+.vazio{display:grid;place-content:center;justify-items:center;gap:6px;min-height:200px;text-align:center;color:var(--suave)}
+.vazio b{color:var(--texto);font-weight:600}
+.numeros{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.numeros div{background:var(--campo);border-radius:10px;padding:12px 14px}
+.numeros b{display:block;font-size:23px;line-height:1.2;font-weight:650;color:var(--azul);font-variant-numeric:tabular-nums}
+.numeros span{color:var(--suave);font-size:13px}
+.andamento{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:var(--campo);color:var(--azul);font-weight:600;font-variant-numeric:tabular-nums}
+.andamento span{display:block;color:var(--suave);font-size:13px;font-weight:400}
+.pronto{margin:0 0 12px;font-weight:600;color:var(--texto);overflow-wrap:anywhere}
+.aviso{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px;overflow-wrap:anywhere}
+.nota{margin:10px 0 0;color:var(--suave);font-size:13px;overflow-wrap:anywhere}
+.fila{margin:0;padding-left:22px;color:var(--suave);font-size:14px;overflow-wrap:anywhere}
+.teclas{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--suave);font-size:13px}
+.teclas kbd{background:var(--campo);border:1px solid var(--azul);border-bottom-width:3px;border-radius:6px;
+padding:1px 7px;color:var(--texto);font:600 12px "Segoe UI",sans-serif}
+button:focus-visible,input:focus-visible{outline:2px solid var(--azul)!important;outline-offset:2px}
+"""
+
+TOPO = """<div id="topo">
+<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/>
+<path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/>
+<path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
+<div><h1>Melodix</h1><p>Da partitura para o piano do jogo</p></div><span class="versao">v{versao}</span></div>"""
+
+VAZIO = """<div class="vazio"><b>Nenhuma música convertida ainda</b>
+<span>Adicione a partitura e clique em Converter.</span></div>"""
+
+TECLAS = """<div class="teclas"><span><kbd>F1</kbd> tocar</span><span><kbd>F2</kbd> parar</span>
+<span><kbd>F3</kbd> pausar</span><span><kbd>Esc</kbd> sair</span></div>"""
+
+
+def tema():
+    t = gr.themes.Base(primary_hue="sky", neutral_hue="slate", radius_size="lg",
+                       font=["Segoe UI", "system-ui", "sans-serif"], font_mono=["Consolas", "monospace"])
+    cores = {"body_background_fill": "#1a1130", "body_text_color": "#f6f2ff", "body_text_color_subdued": "#c3b8e0",
+             "background_fill_primary": "#271a47", "background_fill_secondary": "#271a47",
+             "block_background_fill": "#271a47", "block_border_color": "#523d86", "border_color_primary": "#523d86",
+             "block_label_background_fill": "#271a47", "block_label_text_color": "#c3b8e0",
+             "block_title_text_color": "#f6f2ff", "input_background_fill": "#35255e", "input_border_color": "#523d86",
+             "input_placeholder_color": "#a698cb", "link_text_color": "#a8dcff",
+             "table_odd_background_fill": "#35255e", "table_even_background_fill": "#35255e",
+             "button_primary_background_fill": "#7a48f0", "button_primary_background_fill_hover": "#8a5cf6",
+             "button_primary_text_color": "#ffffff",
+             "button_secondary_background_fill": "#3d2b6b", "button_secondary_background_fill_hover": "#4c3784",
+             "button_secondary_text_color": "#f6f2ff"}
+    return t.set(**cores, **{f"{nome}_dark": cor for nome, cor in cores.items()})
+
+
+def fila(nomes):
+    if len(nomes) < 2:
+        return ""
+    return '<ol class="fila">' + "".join(f"<li>{escape(n)}</li>" for n in nomes) + "</ol>"
+
+
+def resultado(titulo, i):
+    avisos = list(i["avisos"])
+    if i["confirmadas"] < i["notas"]:
+        avisos.insert(0, f"{i['notas'] - i['confirmadas']} nota(s) a menos: notas quase simultâneas na mesma tecla "
+                         "ou acorde apertado demais.")
+    numeros = ((i["notas"], "notas lidas"), (i["confirmadas"], "notas que vão tocar"),
+               (i["paginas"], "página" if i["paginas"] == 1 else "páginas"), (f"{i['pico']}/s", "pico de teclas"))
+    html = f'<p class="pronto">{escape(titulo)}</p><div class="numeros">'
+    html += "".join(f"<div><b>{escape(str(n))}</b><span>{r}</span></div>" for n, r in numeros) + "</div>"
+    if i.get("andamento"):
+        html += (f'<p class="andamento"><span>BPM da partitura</span>'
+                 f'{" → ".join(map(str, i["andamento"]))}</p>')
+    html += "".join(f'<p class="aviso">{escape(str(a))}</p>' for a in avisos)
+    if i["presas"]:
+        html += f'<p class="aviso">{i["presas"]} tecla(s) podem ficar presas.</p>'
+    if i["salvo"]:
+        html += f'<p class="nota">Salvo em {escape(i["salvo"])}</p>'
+    return html + '<p class="nota">A leitura pode errar notas ou ritmo. Ouça e confira.</p>'

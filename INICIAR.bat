@@ -14,8 +14,7 @@ echo Baixando os modelos do HOMR (so na primeira vez)...
 if errorlevel 1 goto erro
 echo ok> ".venv\ok_homr"
 :run
-".venv\Scripts\python.exe" app.py
-if errorlevel 1 goto erro
+start "" ".venv\Scripts\pythonw.exe" app.py
 exit /b 0
 :versao
 echo O HOMR exige Python 3.11 a 3.15. Apague a pasta .venv e instale uma dessas versoes.

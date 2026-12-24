@@ -18,6 +18,8 @@ O AutoHotkey já vem junto. O script gerado pede permissão de administrador, po
 | `F3` | Pausar ou continuar |
 | `Esc` | Sair |
 
+O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. Se algo der errado, os detalhes ficam em `%LOCALAPPDATA%\Melodix\melodix.log`.
+
 ## Rodar pelo código-fonte
 
 1. Instale o [Python 3.11 a 3.15](https://www.python.org/downloads/) e marque *Add to PATH*.
@@ -29,7 +31,7 @@ Para gerar o `Melodix.zip`, abra o `GERAR_EXE.bat`.
 ## Opções
 
 - **Ordem:** os arquivos são lidos na ordem da lista.
-- **BPM:** vazio usa o da partitura (ou 120), 5% mais lento.
+- **BPM:** vazio segue a partitura, incluindo mudanças (`♩ = 80`), `accel.` e `rit.`, 5% mais lento. Sem marca nenhuma, usa 120. Um BPM digitado vale para a música toda.
 - **Páginas lado a lado:** se as colunas saírem erradas, escolha 1, 2 ou 3.
 - **88 teclas:** as notas extras usam `Ctrl+tecla`. No navegador, `Ctrl+W` e `Ctrl+T` podem fechar ou abrir abas.
 

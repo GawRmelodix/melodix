@@ -4,15 +4,15 @@ Converte partitura (print `.png`/`.jpg` ou `.pdf`) em um script AutoHotkey v2 qu
 
 ## Qual baixar
 
-Tudo fica na página de [*Releases*](https://github.com/GawRmelodix/melodix/releases):
+Os downloads ficam na página de [*Releases*](https://github.com/GawRmelodix/melodix/releases):
 
 | Para | Baixe | O que faz |
 | --- | --- | --- |
 | Computador com Windows | `Melodix.zip` | Converte print, PDF e MIDI e toca no jogo |
-| Celular Android | `melodix-mobile-….apk` | Converte MIDI em `.ahk` e toca a prévia. Não pede permissões |
+| Celular | [Abra o site](https://gawrmelodix.github.io/melodix/) e toque em **Instalar** | Converte MIDI em `.ahk` e toca a prévia. Não precisa de APK e funciona sem internet depois de instalado |
 | Celular Android | `valkey-luz-….apk` | Toca no piano do jogo pelo celular. Precisa da permissão de Acessibilidade |
 
-Os dois apps de celular estão em teste e funcionam do Android 8 para cima. O Play Protect pode bloquear o valkey-luz por causa da Acessibilidade: não desligue a proteção do celular. Alguns jogos proíbem tocar automático, então confira as regras.
+Se o botão **Instalar** não aparecer, use o menu do Chrome e escolha *Adicionar à tela inicial*. O valkey-luz está em teste e funciona do Android 8 para cima. O Android pode bloquear a instalação dele, porque não vem da Play Store e usa Acessibilidade: não desligue a proteção do celular. Alguns jogos proíbem tocar automático, então confira as regras.
 
 ## Usar o programa pronto (Windows)
 

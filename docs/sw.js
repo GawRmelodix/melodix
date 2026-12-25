@@ -1,4 +1,4 @@
-const CACHE = 'melodix-5a27c318f0', ARQUIVOS = ['./', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png'];
+const CACHE = 'melodix-4f33b06ee6', ARQUIVOS = ['./', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(
   ks.filter(k => k.startsWith('melodix-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

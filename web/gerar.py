@@ -49,7 +49,7 @@ def main():
     (docs / "index.html").write_text(html, encoding="utf-8", newline="\n")
     (docs / "sw.js").write_text(SW % hashlib.sha256(html.encode()).hexdigest()[:10], encoding="utf-8", newline="\n")
     (docs / "manifest.webmanifest").write_text(json.dumps({
-        "name": "Melodix", "short_name": "Melodix", "lang": "pt-BR", "start_url": "./", "scope": "./", "display": "standalone",
+        "id": "./", "name": "Melodix", "short_name": "Melodix", "lang": "pt-BR", "description": "Transforma MIDI em script .ahk e toca a prévia no piano.", "start_url": "./", "scope": "./", "display": "standalone",
         "background_color": "#1a1130", "theme_color": "#1a1130",
         "icons": [{"src": f"icone-{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any maskable"} for n in (192, 512)],
     }, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")

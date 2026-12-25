@@ -48,6 +48,7 @@ fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-size:14px;colo
 .chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#7a48f0}
 .chave b{display:block;color:var(--texto);font-size:16px}
 #rodape{grid-column:1/-1;margin:0 0 20px;text-align:center}#copiar{min-height:44px;border:0;background:none;color:var(--azul);font:inherit;text-decoration:underline}
+#instalar{width:auto;min-height:44px;margin-left:auto;flex:none}
 /*PIANO_CSS*/
 #piano-topo #voltar{width:auto;min-height:42px;flex:none}
 #piano-topo h2{flex:1}
@@ -63,6 +64,7 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 <header>
 <svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/><path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/><path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
 <div><h1 id="marca">Melodix</h1><p id="lema">Do MIDI para o piano, no navegador</p></div>
+<button class="botao" id="instalar" type="button" hidden>Instalar</button>
 </header>
 <main>
 <div id="tela-principal">
@@ -215,6 +217,11 @@ if (window.MelodixApp) {
   melodixEstado();
   window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
+// site aberto no navegador do celular: instala na tela inicial, sem baixar APK
+let instalador = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; $('instalar').hidden = false; });
+addEventListener('appinstalled', () => { $('instalar').hidden = true; });
+$('instalar').onclick = async () => { if (!instalador) return; instalador.prompt(); await instalador.userChoice; instalador = null; $('instalar').hidden = true; };
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

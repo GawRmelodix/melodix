@@ -1,7 +1,9 @@
 {
+ "id": "./",
  "name": "Melodix",
  "short_name": "Melodix",
  "lang": "pt-BR",
+ "description": "Transforma MIDI em script .ahk e toca a prévia no piano.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

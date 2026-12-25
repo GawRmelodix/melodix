@@ -12,7 +12,7 @@ Lê PDF, print ou MIDI no próprio celular e prepara a música. Android 8 ou mai
 
 ### 🎹 [Baixar o valkey-luz](https://github.com/GawRmelodix/melodix/releases/latest/download/valkey-luz.apk)
 
-Toca a música no piano do jogo. Android 11 ou mais novo, 2 MB. Precisa de uma ativação guiada na primeira vez.
+Toca a música no piano do jogo. Android 11 ou mais novo, 2 MB. Precisa ser ativado na primeira vez: [veja o passo a passo com prints](#ativar-o-valkey-luz).
 
 **No computador com Windows:**
 
@@ -39,11 +39,17 @@ Se o Play Protect bloquear algum dos dois, não o desligue: abra uma *Issue* nes
 
 O Android não deixa um app tocar na tela de outro sem autorização. O valkey-luz recebe essa autorização pela **Depuração por Wi-Fi**, uma opção do próprio Android. Não precisa de computador, só do Wi-Fi ligado. O app abre cada tela e vai dizendo o que fazer:
 
-1. Toque 7 vezes em *Número de compilação* para liberar as *Opções do desenvolvedor*.
-2. Ligue a *Depuração por Wi-Fi* e toque em *Parear o dispositivo com um código de pareamento*.
-3. Digite os 6 números na notificação do valkey-luz. Em celular Xiaomi, Redmi ou POCO, ligue também *Depuração USB (Configurações de segurança)*, na mesma lista.
+<img src="tutorial/passo-1.png" width="480" alt="Passo 1: Ligue o Wi-Fi e toque em Ativar. Se pedir notificações, toque em Permitir. Depois toque em Abrir a tela.">
 
-Deixe a depuração ligada enquanto joga: em alguns celulares, desligá-la para a música. Ligar também a *Depuração USB* ajuda a música a continuar se o Wi-Fi cair. Quando terminar, pode desligar as duas. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; quase sempre o código não é mais pedido.
+<img src="tutorial/passo-2.png" width="480" alt="Passo 2: Toque 7 vezes em Número de compilação. No Samsung, entre antes em Informações do software. No Xiaomi, o nome é Versão do sistema. Depois volte ao valkey-luz e toque em Ativar de novo.">
+
+<img src="tutorial/passo-3.png" width="480" alt="Passo 3: Desça até Depuração por Wi-Fi, ligue o botão e toque no nome. Em Xiaomi, Redmi e POCO, ligue também Depuração USB (Configurações de segurança).">
+
+<img src="tutorial/passo-4.png" width="480" alt="Passo 4: Toque em Parear o dispositivo com um código de pareamento. Decore os 6 números e não feche a janela.">
+
+<img src="tutorial/passo-5.png" width="480" alt="Passo 5: Puxe a barra de cima, toque em Digitar o código, escreva os 6 números e toque em Enviar.">
+
+Deixe a depuração ligada enquanto joga: em alguns celulares, desligá-la para a música. Quando terminar, pode desligar. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; quase sempre o código não é mais pedido.
 
 **Em celular Samsung**, o *Bloqueador automático* não deixa o valkey-luz funcionar. Se você só o pausar por 30 minutos, ele volta sozinho e a música para. Dá para desativá-lo em *Configurações > Segurança e privacidade > Bloqueador automático*. Ele é uma proteção: desativado, o celular aceita apps de fora das lojas e comandos pelo cabo USB. Ligue de novo quando terminar de jogar.
 

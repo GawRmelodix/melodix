@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="descricao">Toca no piano do jogo a música que você escolheu. Quando você aperta Tocar, o app olha a tela para achar o teclado e encosta nas teclas. Ele não lê textos nem senhas e não usa a internet.</string>
     <style name="Tema" parent="android:Theme.Material.NoActionBar">
         <item name="android:statusBarColor">#1a1130</item>
         <item name="android:navigationBarColor">#1a1130</item>

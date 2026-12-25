@@ -67,7 +67,7 @@ final class Musica {
     /** Sem nome de música, conta ou qualquer dado da pessoa. */
     static String informacoes(Context c) {
         return "valkey-luz " + versao(c) + "\n" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", "
-                + Math.round(memoria(c) / 1e8) / 10f + " GB\nmodo leve: " + (leve(c) ? "sim" : "nao") + ", permissao: " + (Tocador.atual != null ? "sim" : "nao")
+                + Math.round(memoria(c) / 1e8) / 10f + " GB\nmodo leve: " + (leve(c) ? "sim" : "nao") + ", ativado: " + (Ligacao.viva() ? "sim" : "nao") + ", ultimo erro: " + Ligacao.ultimoErro
                 + "\n" + p(c).getString("registro", "");
     }
 }

@@ -10,20 +10,34 @@ Os downloads ficam na página de [*Releases*](https://github.com/GawRmelodix/mel
 | --- | --- | --- |
 | Computador com Windows | `Melodix.zip` | Converte print, PDF e MIDI e toca no jogo |
 | Celular Android | `melodix-mobile-….apk` | Lê PDF, print e MIDI no próprio celular e gera o `.mid`. Continua lendo com a tela apagada, e só pede permissão para avisar no fim. Não usa a internet |
-| Celular Android | `valkey-luz-….apk` | Toca o `.mid` no piano do jogo pelo celular. Está em teste e precisa da permissão de Acessibilidade |
+| Celular Android | `valkey-luz-….apk` | Toca o `.mid` no piano do jogo. Precisa do Android 11 ou mais novo e de uma ativação guiada na primeira vez. Nada sai do celular |
 
 ## Usar no celular
 
-1. Na página de *Releases*, baixe o `melodix-mobile-….apk` e toque em **Instalar**. Se o celular pedir, permita que o navegador ou o gerenciador de arquivos instale apps.
-2. Se o Google Play Protect disser *A verificação do app é recomendada*, toque em **Verificar app**. Quando aparecer *Este app parece seguro*, toque em **Instalar**.
-3. Abra o Melodix Mobile, leia o aviso do começo e escolha o MIDI, o PDF ou os prints.
-4. Toque em **Tocar no piano** para ouvir, ou em **Salvar .mid** para guardar a música.
+1. Na página de *Releases*, baixe o `melodix-mobile-….apk` e o `valkey-luz-….apk`.
+2. Abra cada arquivo e toque em **Instalar**. Se o celular pedir, permita que o navegador ou o gerenciador de arquivos instale apps.
+3. Se o Google Play Protect disser *A verificação do app é recomendada*, toque em **Verificar app**. Quando aparecer *Este app parece seguro*, toque em **Instalar**.
+4. No Melodix Mobile, escolha o PDF, o print ou o MIDI e toque em **Abrir no valkey-luz**.
+5. No valkey-luz, toque em **Ativar** na primeira vez (veja abaixo) e depois em **Tocar no jogo**.
+6. Sente no piano do jogo, na opção *pc* ou *mobile*, e aperte **Tocar** na barrinha.
 
-Funciona do Android 8 para cima, com o *Android System WebView* atualizado. Ler uma página de PDF ou print leva alguns minutos e usa bastante memória: em celular fraco, prefira MIDI ou converta no computador.
+O Melodix Mobile funciona do Android 8 para cima, e o valkey-luz, do Android 11 para cima. Os dois precisam do *Android System WebView* atualizado.
 
-Para tocar no jogo do celular existe o valkey-luz, que ainda está em teste. O Android pode bloquear a instalação dele, porque não vem da Play Store e usa Acessibilidade. Alguns jogos proíbem tocar automático, então confira as regras.
+Se o Play Protect bloquear algum dos dois, não o desligue: abra uma *Issue* neste repositório com o texto do aviso e o modelo do celular.
 
-Se o Play Protect bloquear um dos apps, não o desligue: abra uma *Issue* neste repositório com o texto do aviso e o modelo do celular.
+### Ativar o valkey-luz
+
+O Android não deixa um app tocar na tela de outro sem autorização. O valkey-luz recebe essa autorização pela **Depuração por Wi-Fi**, uma opção do próprio Android. Não precisa de computador, só do Wi-Fi ligado. O app abre cada tela e vai dizendo o que fazer:
+
+1. Toque 7 vezes em *Número de compilação* para liberar as *Opções do desenvolvedor*.
+2. Ligue a *Depuração por Wi-Fi* e toque em *Parear o dispositivo com um código de pareamento*.
+3. Digite os 6 números na notificação do valkey-luz. Em celular Xiaomi, Redmi ou POCO, ligue também *Depuração USB (Configurações de segurança)*, na mesma lista.
+
+Depois disso, pode desligar a depuração. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; o código não é mais pedido.
+
+Essa autorização é ampla: ela permite controlar o celular como um cabo ligado a um computador permitiria. O valkey-luz só a usa para tocar na tela, fotografá-la, saber qual app está aberto, ir para a tela inicial e mostrar a barrinha. O código está em `valkey-luz/src`. Para tirar o acesso, desinstale o app e, na tela da *Depuração por Wi-Fi*, esqueça o dispositivo *valkey-luz*.
+
+No piano *mobile*, o valkey-luz muda o tamanho das teclas para a música caber na tela, e fecha o chat do jogo se ele atrapalhar; o botão *RESET* do jogo desfaz o tamanho. A cada **Tocar**, ele também volta o tom (*Transposition*) para 0. Não mexa no piano durante a música: o app para, avisa e arruma quando você apertar **Tocar** de novo. Para isso ele olha a tela ao apertar **Tocar** e quando alguém encosta nela durante a música; as fotos não são guardadas nem enviadas. Ele acha as teclas sozinho. Ler uma página leva alguns minutos e usa bastante memória. Em celular fraco, converta no computador e abra o `.mid` ou o `.ahk` no valkey-luz. Alguns jogos proíbem tocar automático, então confira as regras.
 
 ## Usar o programa pronto (Windows)
 
@@ -45,11 +59,11 @@ O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotk
 
 ## Achar a música
 
-Ao abrir, o Melodix explica onde conseguir a música: um MIDI no Online Sequencer, uma partitura no MuseScore ou a escrita automática do Songscription. Depois do **Já entendi**, a explicação fica na aba **Achar partituras**. Esses sites não têm ligação com o Melodix, e alguns cobram para baixar.
+Ao abrir, o Melodix explica onde conseguir a música: um MIDI no Online Sequencer, uma partitura no MuseScore ou a escrita automática do Songscription. Depois do **Já entendi**, a explicação fica na aba **Achar partituras** (no valkey-luz, **Como usar**). Esses sites não têm ligação com o Melodix, e alguns cobram para baixar.
 
 ## Personalização
 
-A aba **Personalização** troca as cores, o efeito de fundo e as imagens de cada parte, com foto ou GIF. O texto se ajusta para continuar legível, e tudo é salvo sozinho no seu aparelho. **Voltar ao padrão** desfaz as mudanças.
+A aba **Personalização** troca as cores, o efeito de fundo e as imagens de cada parte, com foto ou GIF. O texto se ajusta para continuar legível, e tudo é salvo sozinho no seu aparelho. **Voltar ao padrão** desfaz as mudanças. No valkey-luz, dá para mudar também a barrinha que fica sobre o jogo.
 
 ## Converter um MIDI
 

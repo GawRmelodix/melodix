@@ -137,6 +137,7 @@ window.aoTocar = async tocando => {      // a tela não apaga enquanto toca
 window.melodixGuarda = (() => {
   const PADRAO = /*PADRAO_JSON*/, app = window.MelodixApp || window.Valkey, urls = {}; let bd;
   if (!app) for (const a of Object.values(PADRAO.areas)) a.img = null;       // no site as imagens não vão junto
+  if (window.Valkey) PADRAO.areas.barra = {...PADRAO.areas.resultado, x: 50, y: 42};
   const abrir = () => bd ||= new Promise((sim, nao) => { const r = indexedDB.open('visual', 1); r.onupgradeneeded = () => r.result.createObjectStore('imagens'); r.onsuccess = () => sim(r.result); r.onerror = () => { bd = null; nao(r.error); }; });
   const usar = async (modo, f) => { const t = (await abrir()).transaction('imagens', modo), r = f(t.objectStore('imagens')); return new Promise((sim, nao) => { t.oncomplete = () => sim(r.result); t.onerror = t.onabort = () => nao(Object.assign(new Error(), {status: 507})); }); };
   const trocar = (area, b) => { const velha = urls[area]; urls[area] = b ? URL.createObjectURL(b) : ''; if (velha) setTimeout(() => URL.revokeObjectURL(velha), 5000); };
@@ -154,9 +155,49 @@ window.melodixGuarda = (() => {
     url: (area, a) => a.img === 'padrao' ? new URL(`padrao/${area === 'fundo' ? 'fundo' : 'entrada'}.webp`, location.href).href : urls[area] || '',
   };
 })();
-window.melodixCor = (cor, claro) => window.MelodixApp?.cor?.(cor, claro);
-window.melodixNomes = {partitura: 'Painel Música'};
-window.melodixAjuda = `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
+window.melodixCor = (cor, claro) => (window.MelodixApp || window.Valkey)?.cor?.(cor, claro);
+window.melodixNomes = {partitura: 'Painel Música', ...(window.Valkey && {barra: 'Barrinha do jogo'})};
+// a barrinha fica fora desta página: vai para o Android já pronta, em uma imagem parada (GIF animado pesaria no jogo)
+if (window.Valkey?.barra) {
+  let relogio, ultima = '', vez = 0;
+  window.melodixBarra = d => { clearTimeout(relogio); relogio = setTimeout(async () => {
+    const chave = JSON.stringify(d), eu = ++vez; if (chave === ultima) return;
+    let b64 = '';
+    if (d.url) try {
+      const foto = await createImageBitmap(await (await fetch(d.url)).blob()), t = document.createElement('canvas'), W = t.width = 960, H = t.height = 200, c = t.getContext('2d');
+      c.fillStyle = d.cores[0]; c.fillRect(0, 0, W, H); c.globalAlpha = d.op; c.imageSmoothingQuality = 'high';
+      const k = d.modo === 'cover' ? Math.max(W / foto.width, H / foto.height) : H / foto.height, w = foto.width * k, h = foto.height * k;
+      if (d.modo === 'mosaico') for (let x = 0; x < W; x += w) c.drawImage(foto, x, 0, w, h);
+      else c.drawImage(foto, (W - w) * d.x / 100, (H - h) * d.y / 100, w, h);
+      foto.close(); b64 = t.toDataURL('image/jpeg', .88).split(',')[1];
+    } catch { }                                    // sem a imagem, a barrinha fica só com as cores
+    if (eu !== vez) return;
+    ultima = chave; Valkey.barra(d.cores.join(), b64);
+  }, 300); };
+}
+window.melodixAjuda = window.Valkey ? `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
+<p>O valkey-luz encosta nas teclas do piano do jogo por você. Antes da primeira música, ele precisa ser <b>ativado</b>.</p></div>
+<p class="sub">São três passos:</p>
+<div class="m-caminhos">
+<section class="melhor"><h2>1. Ativar <em>Só na primeira vez</em></h2>
+<ol><li>Ligue o <b>Wi-Fi</b> e toque em <b>Ativar</b>. O app abre cada tela do celular para você.</li>
+<li>Toque 7 vezes em <b>Número de compilação</b> e volte aqui.</li>
+<li>Toque em <b>Ativar</b> de novo, ligue a <b>Depuração por Wi-Fi</b> e entre nela.</li>
+<li>Toque em <b>Parear com código</b> e digite os 6 números na notificação do valkey-luz.</li></ol>
+<p>No Xiaomi, Redmi ou POCO, ligue também <b>Depuração USB (Configurações de segurança)</b>, na mesma lista. Não precisa de computador. Se o celular reiniciar, toque em Ativar e ligue a depuração de novo, sem código.</p></section>
+<section><h2>2. Trazer a música</h2>
+<ol><li>Tem um <b>MIDI</b>? Toque em <b>Escolher MIDI ou .ahk</b>.</li>
+<li>Tem <b>PDF ou print</b>? Converta no Melodix Mobile e toque lá em <b>Abrir no valkey-luz</b>.</li>
+<li>Não tem nada? Procure a música no Online Sequencer, ouça e baixe o <b>MIDI</b>.</li></ol>
+<a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
+<section><h2>3. Tocar no jogo</h2>
+<ol><li>Toque em <b>Tocar no jogo</b>. O Roblox abre com uma barrinha por cima.</li>
+<li>Sente no piano e escolha <b>pc</b> ou <b>mobile</b>: os dois funcionam.</li>
+<li>Com o piano aberto, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li></ol>
+<p>Ele acha as teclas sozinho e começa depois de alguns segundos.</p></section>
+</div>
+<section class="m-depois"><h2>Durante a música</h2>
+<p>Não mexa no piano nem abra o chat. Se mexer, o app para e avisa: aperte <b>Tocar</b> e ele arruma tudo. Celular fraco? Ligue o <b>Modo leve</b>. Alguns jogos proíbem tocar automático, então confira as regras.</p></section>` : `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
 <p>O Melodix não acha a música sozinho. Sem um <b>MIDI</b> ou uma <b>partitura de piano</b>, ele não tem o que tocar.</p></div>
 <p class="sub">Escolha um dos três caminhos:</p>
 <div class="m-caminhos">
@@ -352,7 +393,7 @@ $('baixar').onclick = () => { if (atual) baixar(atual.titulo + '.ahk', new TextE
 $('mid').onclick = () => { if (atual) baixar(atual.titulo + '.mid', midi()); };
 // dentro do valkey-luz (Android): a música vai para a barra que toca no jogo
 if (window.Valkey) {
-  $('logo').src = 'icone.png';
+  $('logo').src = 'icone.png'; $('aba-ajuda').textContent = 'Como usar'; document.querySelector('[data-aba=converter]').textContent = 'Tocar';
   document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo'; $('escolher').textContent = 'Escolher MIDI ou .ahk'; $('arquivo').multiple = false;
   $('ajuda').textContent = 'Tem só o PDF ou print? Converta no Melodix Mobile: ele gera o .mid para abrir aqui.';
   $('jogo').hidden = false; $('baixar').hidden = $('mid').hidden = $('teclado').hidden = true;
@@ -399,7 +440,7 @@ let instalador = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; $('instalar').hidden = false; });
 addEventListener('appinstalled', () => { $('instalar').hidden = true; });
 $('instalar').onclick = async () => { if (!instalador) return; instalador.prompt(); await instalador.userChoice; instalador = null; $('instalar').hidden = true; };
-if (!window.MelodixApp && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+if (!window.MelodixApp && !window.Valkey && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!crossOriginIsolated && !origem && !leitura && !sessionStorage.nucleos) { sessionStorage.nucleos = 1; location.reload(); } });
 }

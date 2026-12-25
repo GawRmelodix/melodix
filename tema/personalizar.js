@@ -115,6 +115,11 @@ function aplicar() {
     s('b-' + k, a.borda || c.linha);
   }
   window.melodixCor?.(c.fundo, luz(c.fundo) > .35);
+  const j = cfg.areas.barra;                       // a barrinha do valkey-luz: quem desenha é o Android, com o que sair daqui
+  if (j && window.melodixBarra) {
+    const base = j.img ? mistura(c.painel, funda(c.painel, texto), j.forca / 100) : c.painel;
+    window.melodixBarra({ url: j.img ? guarda.url('barra', j) : '', x: j.x, y: j.y, modo: j.modo, op: j.img ? j.forca / 100 * limite(j, funda(c.painel, texto), texto) : 0, cores: [base, j.borda || c.linha, c.botao, melhor(c.botao, 3.2), b2, texto] });
+  }
   let folha = $('m-regras'); if (!folha) { folha = document.createElement('style'); folha.id = 'm-regras'; document.head.append(folha); }
   folha.textContent = regra.join('\n');
   if (document.body) { const x = cfg.efeito; window.melodixEfeitos.usar(x.id, { cor: x.cor, quanto: x.quanto / 100, vel: x.vel / 100, forca: x.forca / 100 }); }

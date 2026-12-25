@@ -1,37 +1,41 @@
 package br.valkeyluz;
 
-import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
-import android.accessibilityservice.GestureDescription.StrokeDescription;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.Color;
-import android.graphics.Path;
+import android.graphics.BitmapFactory;
+import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
-import android.view.accessibility.AccessibilityEvent;
-import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
 /** A barrinha que fica por cima do jogo e toca as teclas. Faz o papel do F1/F2/F3 do AutoHotkey. */
-public final class Tocador extends AccessibilityService {
+public final class Tocador extends Service {
     static Tocador atual;
     static String titulo, dados;                // música escolhida no app
 
@@ -39,40 +43,57 @@ public final class Tocador extends AccessibilityService {
     private WindowManager janelas;
     private LinearLayout barra;
     private WindowManager.LayoutParams lugar;
-    private TextView botao, texto, marcar;
-    private FrameLayout marcacao;
+    private TextView botao, texto, pare, fechar;
     private Teclado teclado;
     private Plano plano;
-    private boolean tocando, preparando;
+    private boolean tocando, preparando, voltou, chatFechado, voltando;       // voltando: o próprio app saiu do jogo e está voltando
     private long zero, parouEm;                 // relógio: instante em que a música está no ms 0
     private int geracao;                        // muda a cada tocar/parar: respostas atrasadas do Android são ignoradas
     private String jogo, emFoco, tamanho;
-    private int passo, cancelados, tentativas;  // passo: número do gesto atual
+    private int passo, cancelados, tentativas;
+    private float[] desvio = new float[2];
+    private int ajustes, aberturas, arrastes, tons;     // piano mobile: o que já foi feito para a música caber na tela
+    private Vigia vigia;                        // como o piano estava quando a música começou
+    private boolean olhando;
+    private boolean acesas;
+    private long encostou;                      // última vez que a pessoa encostou na tela durante a música
     private final BroadcastReceiver telaApagou = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { interromper("Pausei: a tela apagou"); }
     };
 
-    @Override protected void onServiceConnected() {
+    static void comecar(Context c) { c.startForegroundService(new Intent(c, Tocador.class)); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onCreate() {
         atual = this;
         janelas = (WindowManager) getSystemService(WINDOW_SERVICE);
+        getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("tocar", "Barrinha do piano", NotificationManager.IMPORTANCE_LOW));
         registerReceiver(telaApagou, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        Ligacao.mudouFoco = this::mudouFoco;
+    }
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        startForeground(2, new Notification.Builder(this, "tocar").setSmallIcon(R.drawable.piano).setColor(0xFF7A48F0)
+                .setContentTitle("A barrinha está aberta").setContentText("Feche no X da barrinha quando terminar.")
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_IMMUTABLE)).build());
         // faltou memória e o Android fechou o app no meio do jogo: a barra volta com a mesma música
         if (dados == null && Musica.barraEstavaAberta(this)) Musica.ler(this);
-        if (dados != null) carregar();
+        if (dados == null || !android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY; }
+        carregar();
+        if (!Ligacao.viva()) Ligacao.tentar(this, ok -> { });
+        return START_STICKY;
     }
     @Override public void onDestroy() {
         parar(null);
         tirarJanelas();
         try { unregisterReceiver(telaApagou); } catch (IllegalArgumentException jaSaiu) { }
-        if (atual == this) atual = null;
+        if (atual == this) { atual = null; Ligacao.mudouFoco = null; }
         super.onDestroy();
     }
-    @Override public void onInterrupt() { interromper("Pausado"); }
-
-    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        CharSequence p = e.getPackageName();
-        if (p == null || porCima(p.toString())) return;
-        emFoco = p.toString();
+    private void mudouFoco() {
+        if (!Ligacao.viva()) { interromper("Pausei: a ligação caiu. Aperte Tocar de novo."); return; }
+        String p = Ligacao.emFoco;
+        if (p == null || porCima(p)) return;
+        emFoco = p;
         // saiu do jogo: não pode continuar tocando na tela de outro app
         if (tocando && jogo != null && !jogo.equals(emFoco)) interromper("Pausei: você saiu do jogo");
     }
@@ -86,7 +107,8 @@ public final class Tocador extends AccessibilityService {
     }
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        if (chave().equals(tamanho)) return;     // mudou só o tema, a fonte...
+        caber();
+        if (voltando || chave().equals(tamanho)) return;     // mudou só o tema, a fonte...
         teclado = null;
         interromper("Pausei: a tela mudou de posição");
     }
@@ -94,46 +116,80 @@ public final class Tocador extends AccessibilityService {
     // ---------- barra ----------
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    private TextView item(String s, int fundo, String descricao) {
+    private TextView item(String s, String descricao) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setContentDescription(descricao);
-        t.setTextColor(Color.WHITE);
         t.setTextSize(15);
         t.setGravity(Gravity.CENTER);
         t.setMinWidth(dp(44));
         t.setMinHeight(dp(40));
         t.setPadding(dp(10), 0, dp(10), 0);
-        if (fundo != 0) { GradientDrawable g = new GradientDrawable(); g.setColor(fundo); g.setCornerRadius(dp(9)); t.setBackground(g); }
         return t;
+    }
+
+    /** As cores e a imagem escolhidas na Personalização. */
+    void vestir() {
+        if (barra == null) return;
+        int[] c = Papel.cores(this);
+        barra.setBackground(new Papel(Papel.imagem(this), c[0], c[1], dp(13), dp(1)));
+        pintar(botao, c[2], c[3]);
+        pintar(pare, c[4], c[5]);
+        fechar.setTextColor(c[5]);
+        texto.setTextColor(c[5]);
+    }
+    private void pintar(TextView t, int fundo, int letra) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fundo);
+        g.setCornerRadius(dp(9));
+        t.setBackground(g);
+        t.setTextColor(letra);
+    }
+
+    /** O piano do ícone, o mesmo do topo do app. */
+    private ImageView desenho() {
+        ImageView v = new ImageView(this);
+        try (InputStream e = getAssets().open("icone.png")) { v.setImageBitmap(BitmapFactory.decodeStream(e)); }
+        catch (IOException semDesenho) { v.setVisibility(View.GONE); }
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View x, Outline o) { o.setOval(0, 0, x.getWidth(), x.getHeight()); }
+        });
+        v.setClipToOutline(true);
+        return v;
     }
 
     private void mostrarBarra() {
         if (barra != null) return;
         barra = new LinearLayout(this);
         barra.setPadding(dp(5), dp(5), dp(5), dp(5));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(0xF0271A47);
-        g.setCornerRadius(dp(13));
-        g.setStroke(dp(1), 0xFFA8DCFF);
-        barra.setBackground(g);
-        botao = item("Tocar", 0xFF7A48F0, "Tocar ou pausar");
-        TextView pare = item("Parar", 0xFF3D2B6B, "Parar e voltar ao começo"), fechar = item("X", 0, "Fechar a barra");
-        marcar = item("Marcar teclas", 0xFF3D2B6B, "Marcar a posição do piano");
-        marcar.setVisibility(Build.VERSION.SDK_INT < 30 ? View.VISIBLE : View.GONE);
-        texto = item("", 0, null);
-        texto.setTextColor(0xFFA8DCFF);
-        texto.setMaxWidth(dp(230));
-        texto.setMaxLines(2);
-        texto.setTextSize(13);
+        botao = item("Tocar", "Tocar ou pausar");
+        pare = item("Parar", "Parar e voltar ao começo");
+        fechar = item("X", "Fechar a barra");
+        texto = item("", null);
+        vestir();
+        texto.setMaxLines(5);
+        texto.setTextSize(12);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
         lp.rightMargin = dp(5);
-        for (View v : new View[]{botao, pare, marcar, texto, fechar}) barra.addView(v, lp);
+        ImageView piano = desenho();
+        LinearLayout.LayoutParams li = new LinearLayout.LayoutParams(dp(38), dp(38));
+        li.gravity = Gravity.CENTER_VERTICAL;
+        li.rightMargin = dp(6);
+        barra.addView(piano, li);
+        for (View v : new View[]{botao, pare, texto, fechar}) barra.addView(v, lp);
+        LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(dp(190), -2);      // se faltar espaço, só o texto encolhe (ver caber); é ele que dá a altura da barra
+        lt.gravity = Gravity.CENTER_VERTICAL;
+        lt.rightMargin = dp(5);
+        texto.setLayoutParams(lt);
+        botao.setMinWidth(dp(76));
         aoTocar(botao, () -> { if (tocando) pausar(); else tocar(); });
         aoTocar(pare, () -> { parouEm = 0; parar("Do começo"); });
-        marcar.setOnClickListener(v -> marcarNaMao());
         aoTocar(fechar, this::sair);
-        texto.setOnTouchListener(new View.OnTouchListener() {      // arrastar a barra
+        barra.setOnTouchListener((v, e) -> {        // só um toque da pessoa faz o app conferir o piano: fotografar a música toda pesaria
+            if (e.getAction() == MotionEvent.ACTION_OUTSIDE && tocando && e.getDeviceId() > 0) pessoaEncostou();      // os toques do app vêm do aparelho 0
+            return false;
+        });
+        View.OnTouchListener arrastar = new View.OnTouchListener() {      // arrastar a barra pelo texto ou pelo desenho
             float x, y;
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) { x = e.getRawX() - lugar.x; y = e.getRawY() - lugar.y; }
@@ -144,12 +200,30 @@ public final class Tocador extends AccessibilityService {
                 }
                 return true;
             }
-        });
-        lugar = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        };
+        texto.setOnTouchListener(arrastar);
+        piano.setOnTouchListener(arrastar);
+        lugar = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
         lugar.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lugar.y = dp(4);
         janelas.addView(barra, lugar);
+        caber();
+    }
+
+    /** O Android limita a largura das janelas que se ajustam sozinhas, e o X ficava de fora: calcula aqui. */
+    private void caber() {
+        if (barra == null) return;
+        Point p = new Point();
+        janelas.getDefaultDisplay().getSize(p);
+        LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) texto.getLayoutParams();
+        l.width = dp(190);
+        texto.setLayoutParams(l);
+        barra.measure(0, 0);
+        lugar.width = Math.min(barra.getMeasuredWidth(), p.x - dp(8));
+        l.width = Math.max(dp(60), l.width - (barra.getMeasuredWidth() - lugar.width));      // com a largura certa, a altura acompanha as linhas
+        texto.setLayoutParams(l);
+        janelas.updateViewLayout(barra, lugar);
     }
 
     /** Durante a música age já no encostar: o próximo gesto do app cancelaria o clique antes de soltar o dedo. */
@@ -181,27 +255,35 @@ public final class Tocador extends AccessibilityService {
         Musica.anotar(this, "carregou " + plano.notas.size() + " notas" + (leve ? ", modo leve" : ""));
         Musica.barraAberta(this, true);
         mostrarBarra();
-        texto.setText(titulo + (Build.VERSION.SDK_INT < 30 && guardado() == null ? "\nAbra o piano e aperte Marcar teclas" : "\nAbra o piano e aperte Tocar"));
+        texto.setText(titulo + "\nAbra o piano e aperte Tocar");
     }
 
     private void sair() {
         parar(null);
         Musica.barraAberta(this, false);
         tirarJanelas();
+        stopSelf();
     }
 
     private void tirarJanelas() {
-        if (marcacao != null) { janelas.removeView(marcacao); marcacao = null; }
         if (barra != null) { janelas.removeView(barra); barra = null; }
     }
 
     // ---------- achar o piano ----------
     private void tocar() {
         if (plano == null || preparando) return;
+        if (!Ligacao.viva()) {
+            texto.setText("Conectando...");
+            Ligacao.tentar(this, ok -> { if (ok) fio.postDelayed(this::tocar, 400); else if (barra != null) texto.setText("O celular reiniciou ou a ligação caiu. Abra o valkey-luz e toque em Ativar."); });
+            return;
+        }
         preparando = true;
-        tentativas = 0;
+        tentativas = ajustes = aberturas = arrastes = tons = 0;
+        vigia = null;
+        acesas = false;
+        desvio = new float[2];
+        voltou = chatFechado = voltando = false;
         final int g = ++geracao;
-        if (Build.VERSION.SDK_INT < 30) { teclado = guardado(); pronto(g); return; }
         texto.setText("Procurando o piano...");
         procurar(g);
     }
@@ -212,54 +294,106 @@ public final class Tocador extends AccessibilityService {
         fio.postDelayed(() -> {
             if (g != geracao) return;
             try { fotografar(g); } catch (Exception e) { achou(g, null, "foto: " + e); }
-        }, 180 + tentativas * 250);
+        }, 180 + Math.min(tentativas, 2) * 250);
     }
 
-    /** Celular lento pode demorar a desenhar o piano ou a esconder a barra: tenta três vezes antes de desistir. */
+    /** Celular lento pode demorar a desenhar o piano ou a esconder a barra: tenta três vezes antes de desistir.
+     *  Logo depois de tocar as teclas ficam verdes uns 4 segundos e não dá para reconhecer o teclado: aí espera apagarem. */
     private void achou(int g, Teclado t, String detalhe) {
         if (g != geracao) return;
-        if (t == null && ++tentativas < 3) { fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 400); return; }
-        Musica.anotar(this, (t != null ? "achou o piano" : "nao achou o piano") + ", tentativa " + Math.min(3, tentativas + 1) + ", " + detalhe);
-        teclado = t != null ? t : guardado();
+        if (t == null && ++tentativas < (acesas ? 8 : 3)) { fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 400); return; }
+        Musica.anotar(this, (t != null ? "achou o piano" : "nao achou o piano") + ", tentativa " + (tentativas + 1) + ", " + detalhe);
+        teclado = t;
         pronto(g);
     }
 
-    @android.annotation.TargetApi(30)
     private void fotografar(int g) {
-        takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, new TakeScreenshotCallback() {
-            @Override public void onSuccess(ScreenshotResult r) {
-                Bitmap gpu = Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
-                Bitmap b = gpu == null ? null : gpu.copy(Bitmap.Config.ARGB_8888, false);
-                r.getHardwareBuffer().close();
-                if (gpu != null) gpu.recycle();
+        Ligacao.foto(b -> {
                 new Thread(() -> {
                     Teclado t = null;
+                    Movel.Passo passo = null;
                     String como = "sem imagem";
+                    boolean fora = false, verdes = false;
+                    float[] chat = null;
                     if (b != null) try {
-                        como = b.getWidth() + "x" + b.getHeight();
-                        int[] px = new int[b.getWidth() * b.getHeight()];
-                        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
-                        t = Teclado.achar(px, b.getWidth(), b.getHeight());
+                        como = b.w + "x" + b.h;
+                        int[] px = b.px;
+                        verdes = Teclado.acesas(px);
+                        fora = Movel.deslocado(px, b.w, b.h);
+                        int[] a = plano.alcance();
+                        passo = Movel.proximo(px, b.w, b.h, a[0], a[1], aberturas > 1, arrastes, desvio, tons);
+                        // o mobile vem antes: atrás dele aparece o piano 3D do cenário, que parece o teclado de PC
+                        String qual = " mobile, ";
+                        if (passo == null) { passo = Computador.proximo(px, b.w, b.h, tons); qual = " pc, "; }
+                        if (passo != null) { t = passo.teclado; como += qual + ajustes + " ajustes, " + passo.faltam + " fora"; }
+                        // o chat aberto engole os toques do ajuste e tapa o número do tom
+                        if (!chatFechado && (passo == null ? t == null : passo.semVisor || passo.toques != null && !passo.deslizou))
+                            chat = Movel.chatAberto(px, b.w, b.h);
                     } catch (OutOfMemoryError | RuntimeException e) { como += " " + e; }
-                    finally { b.recycle(); }
                     final Teclado achado = t;
                     final String detalhe = como;
-                    fio.post(() -> achou(g, achado, detalhe));
+                    final Movel.Passo falta = passo;
+                    final boolean cortado = fora, verde = verdes;
+                    final float[] icone = chat;
+                    fio.post(() -> {
+                        if (g != geracao) return;
+                        acesas = verde;
+                        if (cortado && !voltou) { voltarAoJogo(g); return; }
+                        if (icone != null) { chatFechado = true; ajeitar(g, new float[][]{{icone[0], icone[1], icone[0], icone[1], 60}}, 0); return; }
+                        if (falta == null || falta.toques == null || ++ajustes > 12) { vigia = falta == null ? null : falta.vigia; achou(g, achado, detalhe); return; }
+                        if (falta.abriu) aberturas++;
+                        if (falta.deslizou) arrastes++;
+                        if (falta.tom) tons++;
+                        ajeitar(g, falta.toques, 0);
+                    });
                 }).start();
-            }
-            @Override public void onFailure(int erro) {
-                fio.post(() -> achou(g, null, "foto recusada " + erro));
-            }
         });
+    }
+
+    /** O jogo ficou metade fora da tela (Samsung): sair para a tela inicial e voltar põe tudo no lugar. Só uma vez por Tocar. */
+    private void voltarAoJogo(int g) {
+        voltou = true;
+        Musica.anotar(this, "jogo fora da tela: saiu e voltou");
+        final String app = emFoco;
+        Intent i = app == null ? null : getPackageManager().getLaunchIntentForPackage(app);
+        if (i == null) { procurar(g); return; }
+        i.setPackage(null);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        voltando = true;
+        Ligacao.casa();
+        fio.postDelayed(() -> {
+            try { startActivity(i); } catch (RuntimeException e) { Musica.anotar(this, "nao voltou ao jogo: " + e); }
+            esperarJogo(g, app, 0);
+        }, 900);
+    }
+
+    /** Celular lento demora a trazer o jogo de volta: só fotografa com ele na frente e a tela já deitada. */
+    private void esperarJogo(int g, String app, int vezes) {
+        if (g != geracao) return;
+        boolean deitada = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (vezes < 30 && !(app.equals(emFoco) && deitada)) { fio.postDelayed(() -> esperarJogo(g, app, vezes + 1), 300); return; }
+        fio.postDelayed(() -> { if (g == geracao) { voltando = false; caber(); procurar(g); } }, 1800);
+    }
+
+    /** Piano mobile: faz os toques que deixam a música inteira à vista, um de cada vez, e tira outra foto. */
+    private void ajeitar(int g, float[][] toques, int i) {
+        if (g != geracao || barra == null) return;
+        if (i == toques.length) { procurar(g); return; }
+        float[] t = toques[i];
+        List<float[]> dedo = new ArrayList<>();
+        dedo.add(new float[]{Math.max(0, t[0]), Math.max(0, t[1]), Math.max(0, t[2]), Math.max(0, t[3]), 0, t[4]});
+        boolean foi = Ligacao.gesto(dedo, null);
+        if (!foi) { achou(g, null, "ajuste recusado"); return; }
+        fio.postDelayed(() -> ajeitar(g, toques, i + 1), (long) t[4] + (t.length > 5 ? (long) t[5] : t[4] > 500 ? 1000 : 400));      // o jogo demora a aplicar a largura
     }
 
     private void pronto(int g) {
         preparando = false;
         if (barra == null) return;
         barra.setVisibility(View.VISIBLE);
-        marcar.setVisibility(teclado == null || Build.VERSION.SDK_INT < 30 ? View.VISIBLE : View.GONE);
+        caber();
         if (teclado == null) {
-            texto.setText(Build.VERSION.SDK_INT < 30 ? "Neste Android, marque as teclas uma vez para começar" : "Não achei o piano. Deixe o teclado inteiro na tela ou marque as teclas.");
+            texto.setText(!Ligacao.viva() ? "A ligação caiu. Aperte Tocar de novo." : "Não achei o piano. Sente nele, feche o que estiver na frente das teclas e aperte Tocar.");
             return;
         }
         jogo = emFoco;
@@ -275,48 +409,10 @@ public final class Tocador extends AccessibilityService {
         relogio(g);
     }
 
-    // ---------- marcação à mão (Android 10 ou mais antigo, ou se a foto falhar) ----------
     private String chave() {
         Point p = new Point();
         janelas.getDefaultDisplay().getRealSize(p);
         return p.x + "x" + p.y;
-    }
-    private Teclado guardado() {
-        String[] v = getSharedPreferences("piano", 0).getString(chave(), "").split(",");
-        return v.length == 4 ? Teclado.manual(Float.parseFloat(v[0]), Float.parseFloat(v[1]), Float.parseFloat(v[2]), Float.parseFloat(v[3])) : null;
-    }
-    private void marcarNaMao() {
-        if (marcacao != null) return;
-        final String[] passos = {"Toque na tecla 1 (a primeira branca), perto da letra", "Toque na tecla m (a última branca), perto da letra",
-                "Toque na primeira tecla preta (!)"};
-        final float[][] p = new float[3][];
-        final int[] n = {0};
-        marcacao = new FrameLayout(this);
-        marcacao.setBackgroundColor(0x33000000);
-        final TextView aviso = item(passos[0], 0xF0271A47, null), desistir = item("Cancelar", 0xFF7A48F0, "Cancelar a marcação");
-        desistir.setOnClickListener(v -> { janelas.removeView(marcacao); marcacao = null; });
-        LinearLayout linha = new LinearLayout(this);
-        linha.addView(aviso);
-        linha.addView(desistir);
-        marcacao.addView(linha, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        WindowManager.LayoutParams l = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
-        marcacao.setOnTouchListener((v, e) -> {
-            if (e.getAction() != MotionEvent.ACTION_DOWN) return true;
-            p[n[0]++] = new float[]{e.getRawX(), e.getRawY()};
-            if (n[0] < 3) { aviso.setText(passos[n[0]]); return true; }
-            janelas.removeView(marcacao);
-            marcacao = null;
-            boolean certo = p[1][0] - p[0][0] > dp(120) && p[2][1] < p[0][1];
-            if (certo) {
-                SharedPreferences.Editor ed = getSharedPreferences("piano", 0).edit();
-                ed.putString(chave(), p[0][0] + "," + p[1][0] + "," + (p[0][1] + p[1][1]) / 2 + "," + p[2][1]).apply();
-                marcar.setVisibility(Build.VERSION.SDK_INT < 30 ? View.VISIBLE : View.GONE);
-            }
-            texto.setText(certo ? "Teclas marcadas. Aperte Tocar." : "Não entendi a marcação. Tente de novo.");
-            return true;
-        });
-        janelas.addView(marcacao, l);
     }
 
     // ---------- tocar ----------
@@ -335,30 +431,74 @@ public final class Tocador extends AccessibilityService {
         long t = agora(), tarde = t - plano.proxima();
         if (tarde > 350) { zero += tarde; t = plano.proxima(); }    // o celular engasgou: continua daqui em vez de despejar as notas juntas
         if (plano.proxima() - t > 60) { fio.postDelayed(() -> seguir(g), Math.min(200, plano.proxima() - t - 40)); return; }
-        GestureDescription.Builder b = new GestureDescription.Builder();
+        List<float[]> dedos = new ArrayList<>();
         int dura = 0;
         for (int[] x : plano.gesto(t)) {
             dura = Math.max(dura, x[2]);
-            Path p = new Path();
-            p.moveTo(teclado.x[x[0]], teclado.y(x[0]));
-            b.addStroke(new StrokeDescription(p, x[1], x[2] - x[1]));
+            float px = teclado.x[x[0]], py = teclado.y[x[0]];
+            dedos.add(new float[]{px, py, px, py, x[1], x[2]});
         }
         final int n = ++passo;
         final long acaba = SystemClock.uptimeMillis() + dura;
-        boolean foi;
-        try {
-            foi = dispatchGesture(b.build(), new GestureResultCallback() {
-                @Override public void onCompleted(GestureDescription d) {
-                    if (n != passo || g != geracao) return;
-                    cancelados = 0;
-                    plano.mediu(SystemClock.uptimeMillis() - acaba);
-                    seguir(g);
-                }
-                @Override public void onCancelled(GestureDescription d) { if (n == passo) cancelado(g); }
-            }, fio);
-        } catch (RuntimeException e) { Musica.anotar(this, "gesto recusado: " + e); foi = false; }
-        if (!foi) { cancelado(g); return; }
-        fio.postDelayed(() -> { if (n == passo) cancelado(g); }, dura + 2000L);     // o Android esqueceu de responder
+        boolean foi = Ligacao.gesto(dedos, ok -> {
+            if (n != passo || g != geracao) return;
+            if (!ok) { recusado(g); return; }
+            passo++;                // respondeu: numa pausa longa, o aviso de "esqueceu" lá embaixo não pode disparar
+            cancelados = 0;
+            plano.mediu(SystemClock.uptimeMillis() - acaba);
+            seguir(g);
+        });
+        if (!foi) { interromper("Pausei: a ligação caiu. Aperte Tocar de novo."); return; }
+        fio.postDelayed(() -> { if (n == passo) cancelado(g); }, dura + 2000L);     // a mão esqueceu de responder
+    }
+
+    /** O Android não deixou a mão encostar na tela: insistir não adianta, então diz o que fazer. */
+    private void recusado(int g) {
+        String e = String.valueOf(Ligacao.ultimoErro);
+        Musica.anotar(this, "toque recusado: " + e);
+        if (e.contains("INJECT_EVENTS")) interromper("Falta ligar \"Depuração USB (Configurações de segurança)\" nas Opções do desenvolvedor.");
+        else cancelado(g);
+    }
+
+    private void pessoaEncostou() {
+        boolean outra = SystemClock.uptimeMillis() - encostou > 250;
+        encostou = SystemClock.uptimeMillis();
+        if (tocando && outra) {         // o dedo da pessoa interrompe o gesto do app: recomeça das próximas notas
+            passo++;
+            Ligacao.soltar();
+            final int g = geracao;
+            fio.postDelayed(() -> { if (g == geracao && tocando) { plano.irPara(agora() - 60); seguir(g); } }, 250);
+        }
+        if (!olhando) conferir(geracao, 1);
+    }
+
+    /** A pessoa encostou na tela no meio da música: espera ela soltar e vê se o piano continua como estava. */
+    private void conferir(int g, int vez) {
+        if (vigia == null || g != geracao || !tocando) { olhando = false; return; }
+        olhando = true;
+        fio.postDelayed(() -> {
+            if (g != geracao || !tocando) { olhando = false; return; }
+            if (SystemClock.uptimeMillis() - encostou < 600) { conferir(g, vez); return; }
+            try { olhar(g, vez); } catch (RuntimeException e) { olhando = false; }
+        }, 700);
+    }
+
+    private void olhar(int g, int vez) {
+        final int[] o = new int[2];
+        barra.getLocationOnScreen(o);
+        final int[] tapado = {o[0], o[1], o[0] + barra.getWidth(), o[1] + barra.getHeight()};
+        final Vigia v = vigia;
+        Ligacao.foto(f -> new Thread(() -> {
+            final boolean mudou = f != null && v.mudou(f.px, f.w, f.h, tapado);
+            fio.post(() -> {
+                olhando = false;
+                if (g != geracao || !tocando) return;
+                if (f == null) { if (vez < 4) conferir(g, vez + 1); return; }
+                if (!mudou) return;
+                if (vez < 2) { conferir(g, vez + 1); return; }      // um aviso do celular pode ter passado na frente: confirma
+                interromper("Você mexeu no piano. Não mexa nele durante a música. Aperte Tocar que eu arrumo.");
+            });
+        }).start());
     }
 
     private void cancelado(int g) {             // a pessoa encostou na tela: continua logo depois
@@ -380,7 +520,7 @@ public final class Tocador extends AccessibilityService {
     private void parar(String aviso) {
         boolean tocava = tocando;
         geracao++;
-        tocando = preparando = false;
+        tocando = preparando = voltando = olhando = false;
         if (tocava) {
             Musica.anotar(this, (aviso == null ? "parou" : aviso) + " em " + Math.max(0, agora()) / 1000 + " s, folga " + plano.folga() + " ms");
             soltar();
@@ -393,14 +533,5 @@ public final class Tocador extends AccessibilityService {
         }
     }
 
-    /** Um gesto novo cancela o anterior e solta todos os dedos: encosta no texto da própria barra, que não faz nada. */
-    private void soltar() {
-        if (barra == null || !texto.isAttachedToWindow()) return;
-        int[] o = new int[2];
-        texto.getLocationOnScreen(o);
-        Path p = new Path();
-        p.moveTo(Math.max(0, o[0] + texto.getWidth() / 2f), Math.max(0, o[1] + texto.getHeight() / 2f));
-        try { dispatchGesture(new GestureDescription.Builder().addStroke(new StrokeDescription(p, 0, 1)).build(), null, null); }
-        catch (RuntimeException semServico) { }
-    }
+    private void soltar() { Ligacao.soltar(); }
 }

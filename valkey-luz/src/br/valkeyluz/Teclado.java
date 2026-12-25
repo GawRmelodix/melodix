@@ -12,22 +12,24 @@ final class Teclado {
     // desvio do centro da preta em relação à divisa das brancas (em larguras de branca), medido no jogo
     private static final float[] DESVIO = {0, -.11f, 0, .11f, 0, 0, -.11f, 0, 0, 0, .11f, 0};
 
-    final float[] x = new float[128];
-    final float yBranca, yPreta, largura;
+    final float[] x, y;
+    float larg, topo, meio;                             // piano pc: largura da branca, topo das teclas e meio do piano
 
     private Teclado(float x0, float largura, float yBranca, float yPreta, float[] pretas) {
-        this.yBranca = yBranca;
-        this.yPreta = yPreta;
-        this.largura = largura;
+        x = new float[128];
+        y = new float[128];
         for (int m = DE, p = 0; m <= ATE; m++) {
+            y[m] = PRETA[m % 12] ? yPreta : yBranca;
             if (!PRETA[m % 12]) x[m] = x0 + (branca(m) + .5f) * largura;
             else x[m] = pretas != null ? pretas[p++] : x0 + (branca(m) + 1 + DESVIO[m % 12]) * largura;
         }
     }
 
+    /** Piano mobile: cada tecla já com o seu lugar. */
+    Teclado(float[] x, float[] y) { this.x = x; this.y = y; }
+
     static boolean preta(int m) { return PRETA[m % 12]; }
     private static int branca(int m) { return (m / 12 - 3) * 7 + GRAU[m % 12]; }
-    float y(int m) { return preta(m) ? yPreta : yBranca; }
 
     /** Marcação feita à mão: centro da primeira branca, da última branca e altura das pretas. */
     static Teclado manual(float xPrimeira, float xUltima, float yBranca, float yPreta) {
@@ -81,7 +83,32 @@ final class Teclado {
             if (fracaoPreta(px, w, y, pretas, larg) > .5f) fimPretas = y;
         }
         if (base - topo < larg || base - fimPretas < larg * .25f) return null;
-        return new Teclado(x0, larg, fimPretas + (base - fimPretas) * .5f, topo + (fimPretas - topo) * .5f, pretas);
+        // modo de 88 teclas: sobram duas brancas (A0 e B0) antes do primeiro grupo, então o que achou é uma oitava mais grave
+        boolean todas = temBranca(px, w, topo, base, x0 - larg * .5f) && temBranca(px, w, topo, base, x0 - larg * 1.5f);
+        if (todas) {
+            x0 += 7 * larg;
+            for (int k = 0; k < PRETAS; k++) pretas[k] += 7 * larg;
+            if (x0 + larg * BRANCAS > w + larg * .3f) return null;
+        }
+        Teclado t = new Teclado(x0, larg, fimPretas + (base - fimPretas) * .5f, topo + (fimPretas - topo) * .5f, pretas);
+        t.larg = larg;
+        t.topo = topo;
+        t.meio = x0 + larg * (todas ? 17 : BRANCAS / 2f);
+        return t;
+    }
+
+    /** Há tecla tocada há pouco, ainda verde? */
+    static boolean acesas(int[] px) {
+        int n = 0;
+        for (int c : px) if ((c >> 8 & 255) > 230 && (c >> 16 & 255) < 30 && (c & 255) < 30) n++;
+        return n > px.length / 3000;
+    }
+
+    private static boolean temBranca(int[] px, int w, int topo, int base, float x) {
+        int c = Math.round(x), n = 0;
+        if (c < 0 || c >= w) return false;
+        for (int y = topo; y < base; y++) if (brilho(px[y * w + c]) > 165) n++;
+        return n > (base - topo) * .5f;
     }
 
     private static boolean igual(float[] a, float[] b) {

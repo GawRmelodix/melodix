@@ -15,6 +15,7 @@ import java.util.List;
 final class Plano {
     static final int DEDOS = 10;
     private static final int FOLGA = 25, MINIMO = 30, REPETIR = 25, MAIS_LONGO = 8000, ACORDE_LEVE = 6;
+    private static final int MESMO_ACORDE = 17; // o conversor deixa 16 ms entre as pretas e as brancas de um acorde, e pelo menos 18 entre acordes
 
     static final class Nota {
         final int altura;
@@ -65,7 +66,7 @@ final class Plano {
     private static int[][] aliviar(int[][] d) {
         List<int[]> r = new ArrayList<>();
         for (int i = 0, j; i < d.length; i = j) {
-            for (j = i + 1; j < d.length && d[j][1] - d[i][1] <= 15; ) j++;
+            for (j = i + 1; j < d.length && d[j][1] - d[j - 1][1] <= MESMO_ACORDE; ) j++;
             int[][] acorde = Arrays.copyOfRange(d, i, j);
             Arrays.sort(acorde, (a, b) -> Integer.compare(a[0], b[0]));
             for (int k = 0; k < acorde.length; k++)
@@ -97,6 +98,13 @@ final class Plano {
                 if (c < custo[i]) { custo[i] = c; corte[i] = j; }
             }
         }
+    }
+
+    /** Nota mais grave e mais aguda. */
+    int[] alcance() {
+        int[] r = {127, 0};
+        for (Nota n : notas) { r[0] = Math.min(r[0], n.altura); r[1] = Math.max(r[1], n.altura); }
+        return r;
     }
 
     long duracao() {

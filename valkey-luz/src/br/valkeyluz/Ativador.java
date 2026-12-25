@@ -22,6 +22,7 @@ import java.net.SocketException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Ativação guiada: espera a pessoa ligar a Depuração por Wi-Fi, recebe o código dela na notificação e liga a Mao. */
 public final class Ativador extends Service {
@@ -32,39 +33,77 @@ public final class Ativador extends Service {
     private final List<NsdManager.DiscoveryListener> buscas = new ArrayList<>();
     private final ArrayDeque<NsdServiceInfo> fila = new ArrayDeque<>();
     private NsdManager rede;
+    private String nomeParear, nomeConectar;       // há outros celulares na mesma rede
     private boolean resolvendo, ocupado;
-    private int portaParear, portaConectar;
+    private int portaParear, portaConectar, falhou;       // falhou: porta que já não deu certo
+    private final Runnable desistir = this::stopSelf, demorou = () -> {
+        if (!ocupado && !Ligacao.viva()) dizer("O código deu certo, falta ligar", "Desligue e ligue de novo a Depuração por Wi-Fi. Não precisa de outro código.", false);
+    };
 
-    static void comecar(Context c) { c.startForegroundService(new Intent(c, Ativador.class)); }
+    private static Consumer<Boolean> sozinho;      // quem espera a religação silenciosa
+    private boolean quieto;                        // religando por trás do jogo: sem avisos e sem abrir o app
+    private static void responder(boolean ok) { Consumer<Boolean> s = sozinho; sozinho = null; if (s != null) s.accept(ok); }
+
+    static void comecar(Context c) { responder(false); c.startForegroundService(new Intent(c, Ativador.class)); }
+    /** A ligação caiu, mas a Depuração por Wi-Fi pode continuar ligada: tenta voltar sem a pessoa fazer nada. */
+    static void religar(Context c, Consumer<Boolean> fim) {
+        if (!Ligacao.pareado(c) || atual != null) { fim.accept(false); return; }
+        sozinho = fim;
+        try { c.startForegroundService(new Intent(c, Ativador.class).putExtra("quieto", true)); }
+        catch (RuntimeException e) { Musica.anotar(c, "nao religou: " + e); responder(false); }
+    }
+    private void cansou() { if (ocupado) fio.postDelayed(this::cansou, 1000); else stopSelf(); }
     static void parar(Context c) { c.stopService(new Intent(c, Ativador.class)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public void onCreate() {
         atual = this;
         avisos().createNotificationChannel(new NotificationChannel(CANAL, "Ativação", NotificationManager.IMPORTANCE_HIGH));
-        startForeground(1, aviso("Ligue a Depuração por Wi-Fi", "Depois toque em \"Parear o dispositivo com um código de pareamento\".", false));
         rede = (NsdManager) getSystemService(NSD_SERVICE);
-        procurar(PAREAR);
-        procurar(CONECTAR);
-        fio.postDelayed(this::stopSelf, 10 * 60_000);      // desistiu no meio: não fica para sempre
     }
     @Override public int onStartCommand(Intent i, int f, int id) {
+        quieto = i != null && i.getBooleanExtra("quieto", false);
+        if (quieto) {
+            startForeground(1, aviso("Religando...", "Só um instante.", false));
+            procurar(CONECTAR);
+            fio.postDelayed(this::cansou, 8000);
+            return START_NOT_STICKY;
+        }
+        startForeground(1, aviso("Ligue a Depuração por Wi-Fi", "Depois toque em \"Parear o dispositivo com um código de pareamento\".", false));
         Bundle r = i == null ? null : RemoteInput.getResultsFromIntent(i);
         if (r != null && r.getCharSequence(CODIGO) != null) codigo(r.getCharSequence(CODIGO).toString().replaceAll("\\D", ""));
-        else ligarSePuder();
+        else if (!ocupado) recomecar();
         return START_NOT_STICKY;
+    }
+    /** Cada toque em Ativar procura tudo do zero e mostra o aviso outra vez: a pessoa pode ter apagado o aviso, ou o Wi-Fi ter caído. */
+    private void recomecar() {
+        fio.removeCallbacksAndMessages(null);       // também o prazo curto da religação silenciosa
+        resolvendo = false;
+        fio.postDelayed(desistir, 10 * 60_000);      // desistiu no meio: não fica para sempre
+        pararBuscas();
+        fila.clear();
+        portaParear = portaConectar = falhou = 0;
+        startForeground(1, aviso("Ligue a Depuração por Wi-Fi", Ligacao.pareado(this) ? "Se já estiver ligada, desligue e ligue de novo."
+                : "Depois toque em \"Parear o dispositivo com um código de pareamento\".", false));
+        procurar(PAREAR);
+        procurar(CONECTAR);
+    }
+    private void pararBuscas() {
+        for (NsdManager.DiscoveryListener b : buscas) try { rede.stopServiceDiscovery(b); } catch (IllegalArgumentException jaParou) { }
+        buscas.clear();
     }
     @Override public void onDestroy() {
         atual = null;
+        responder(Ligacao.viva());
         fio.removeCallbacksAndMessages(null);
-        for (NsdManager.DiscoveryListener b : buscas) try { rede.stopServiceDiscovery(b); } catch (IllegalArgumentException jaParou) { }
+        pararBuscas();
         super.onDestroy();
     }
 
     // ---------- notificação ----------
     private NotificationManager avisos() { return getSystemService(NotificationManager.class); }
     private Notification aviso(String titulo, String texto, boolean pede) {
-        Notification.Builder b = new Notification.Builder(this, CANAL).setSmallIcon(R.drawable.piano).setColor(0xFF7A48F0)
+        Notification.Builder b = new Notification.Builder(this, quieto ? "tocar" : CANAL).setSmallIcon(R.drawable.piano).setColor(0xFF7A48F0)
                 .setContentTitle(titulo).setContentText(texto).setStyle(new Notification.BigTextStyle().bigText(texto)).setOngoing(true).setOnlyAlertOnce(!pede)
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_IMMUTABLE));
         if (pede) {
@@ -75,15 +114,17 @@ public final class Ativador extends Service {
         }
         return b.build();
     }
-    private void dizer(String titulo, String texto, boolean pede) { avisos().notify(1, aviso(titulo, texto, pede)); }
+    private void dizer(String titulo, String texto, boolean pede) { if (!quieto) avisos().notify(1, aviso(titulo, texto, pede)); }
 
     // ---------- achar a depuração deste celular na rede ----------
     private void procurar(String tipo) {
         NsdManager.DiscoveryListener b = new NsdManager.DiscoveryListener() {
-            @Override public void onServiceFound(NsdServiceInfo s) { fio.post(() -> { fila.add(s); resolver(); }); }
+            @Override public void onServiceFound(NsdServiceInfo s) { fio.post(() -> { if (!buscas.contains(this)) return; fila.add(s); resolver(); }); }
             @Override public void onServiceLost(NsdServiceInfo s) {
                 fio.post(() -> {
-                    if (!tipo.equals(PAREAR) || portaParear == 0 || ocupado) return;
+                    if (!buscas.contains(this)) return;
+                    if (tipo.equals(CONECTAR)) { if (s.getServiceName().equals(nomeConectar)) portaConectar = 0; return; }
+                    if (portaParear == 0 || ocupado || !s.getServiceName().equals(nomeParear)) return;
                     portaParear = 0;
                     dizer("A janela do código fechou", "Toque de novo em \"Parear o dispositivo com um código de pareamento\" e deixe a janela aberta.", false);
                 });
@@ -110,8 +151,13 @@ public final class Ativador extends Service {
         catch (SocketException e) { return; }
         if (s.getServiceType().contains("pairing")) {
             portaParear = s.getPort();
-            dizer("Digite o código que está na tela", "Decore os 6 números da janela, toque em \"Digitar o código\" aqui, escreva e toque em Enviar. Não feche a janela.", true);
-        } else { portaConectar = s.getPort(); ligarSePuder(); }
+            nomeParear = s.getServiceName();
+            if (!ocupado) pedirCodigo();
+        } else { nomeConectar = s.getServiceName(); portaConectar = s.getPort(); ligarSePuder(); }
+    }
+
+    private void pedirCodigo() {
+        dizer("Digite o código que está na tela", "Decore os 6 números da janela, toque em \"Digitar o código\" aqui, escreva e toque em Enviar. Não feche a janela.", true);
     }
 
     // ---------- parear e ligar ----------
@@ -135,13 +181,16 @@ public final class Ativador extends Service {
                     return;
                 }
                 Ligacao.pareado(this, true);
+                falhou = 0;
+                dizer("Código certo!", "Ligando, só um instante.", false);
+                fio.postDelayed(demorou, 15000);
                 ligarSePuder();
             });
         }).start();
     }
 
     private void ligarSePuder() {
-        if (ocupado || portaConectar == 0 || !Ligacao.pareado(this) || Ligacao.viva()) return;
+        if (ocupado || portaConectar == 0 || portaConectar == falhou || !Ligacao.pareado(this) || Ligacao.viva()) return;
         ocupado = true;
         final int porta = portaConectar;
         dizer("Ligando...", "Só um instante.", false);
@@ -154,10 +203,14 @@ public final class Ativador extends Service {
                 ocupado = false;
                 if (x == null) { pronto(); return; }
                 Musica.anotar(this, "nao ligou: " + x);
+                falhou = porta;
+                fio.removeCallbacks(demorou);
                 if (x instanceof Adb.NaoPareado) {
                     Ligacao.pareado(this, false);
-                    dizer("Falta o código", "Toque em \"Parear o dispositivo com um código de pareamento\".", false);
-                } else dizer("Não consegui ligar", "Desligue e ligue de novo a Depuração por Wi-Fi.", false);
+                    if (portaParear != 0) pedirCodigo(); else dizer("Falta o código", "Toque em \"Parear o dispositivo com um código de pareamento\".", false);
+                } else if (portaParear != 0) pedirCodigo();          // a janela do código está aberta: o aviso de erro não pode tomar o lugar do pedido
+                else dizer("Não consegui ligar", "Desligue e ligue de novo a Depuração por Wi-Fi. Se não resolver, toque em \"Parear o dispositivo com um código de pareamento\".", false);
+                ligarSePuder();          // a depuração pode ter voltado em outra porta enquanto esta falhava
             });
         }).start();
     }
@@ -165,7 +218,7 @@ public final class Ativador extends Service {
     private void pronto() {
         Musica.anotar(this, "mao ligada");
         stopForeground(STOP_FOREGROUND_REMOVE);
-        try { startActivity(new Intent(this, Principal.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { }
+        if (!quieto) try { startActivity(new Intent(this, Principal.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { }
         stopSelf();
     }
 }

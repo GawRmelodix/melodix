@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -21,6 +22,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +34,7 @@ import java.util.concurrent.locks.LockSupport;
  * a senha sorteada pelo app, e termina quando o celular reinicia ou o app é apagado ou atualizado.
  */
 public final class Mao {
-    static final int VERSAO = 1;
+    static final int VERSAO = 3;
     static final byte GESTO = 1, SOLTAR = 2, FOTO = 3, CASA = 4, SAIR = 5, FOCO = 6, ERRO = 7;
 
     private static final int DEDOS = Plano.DEDOS;       // ver a REGRA DE SEGURANÇA no Plano
@@ -83,6 +85,57 @@ public final class Mao {
         catch (ClassNotFoundException antigo) { k = Class.forName("android.hardware.input.InputManager"); }
         entrada = k.getMethod("getInstance").invoke(null);
         injetar = k.getMethod("injectInputEvent", InputEvent.class, int.class);
+        try (RandomAccessFile r = new RandomAccessFile("/data/local/tmp/valkey_dedos", "rw")) { apertados = r.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, TAMANHO); }
+        catch (IOException semArquivo) { }
+        int antes = apertados.getInt(0), depois = apertados.getInt(4);
+        if ((antes | depois) != 0) { if (!levantar(depois) && !levantar(antes)) { cancelar(depois); cancelar(antes); } }
+        anotar(0, 0);
+    }
+
+    // ---------- dedos esquecidos ----------
+    // Se a Mao é morta no meio da música (Wi-Fi caiu, bloqueador da Samsung), o Android segue achando que os dedos dela
+    // estão na tela e recusa todo toque novo até reiniciar. Este pedaço de memória fica num arquivo e sobrevive à morte.
+    static final String RECUSOU = "o Android recusou o toque";
+    private static final int TAMANHO = 8 + DEDOS * 8;            // dedos antes, dedos depois e o lugar de cada um
+    private static ByteBuffer apertados = ByteBuffer.allocate(TAMANHO);
+    private static void anotar(int antes, int depois) { apertados.putInt(0, antes); apertados.putInt(4, depois); }
+    private static int conjunto(List<Integer> dedos) { int c = 0; for (int d : dedos) c |= 1 << d; return c; }
+
+    /** Levanta os dedos um por um, como gente. Só cancelar não serve: o Android esquece os dedos, mas o piano mobile do jogo deixa a tecla presa. */
+    private static boolean levantar(long desceu, List<Integer> dedos, float[][] onde) {
+        for (int i = dedos.size() - 1; i >= 0; i--) {
+            if (!injeta(evento(desceu, SystemClock.uptimeMillis(), i == 0 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_POINTER_UP | i << 8, dedos, onde))) return false;
+            int antes = conjunto(dedos);
+            dedos.remove(i);
+            anotar(antes, conjunto(dedos));
+        }
+        return true;
+    }
+    /** Os dedos que a Mao anterior deixou na tela, nos lugares que ela anotou. */
+    private static boolean levantar(int c) {
+        List<Integer> dedos = new ArrayList<>();
+        float[][] onde = new float[DEDOS][2];
+        for (int d = 0; d < DEDOS; d++) {
+            if ((c >> d & 1) != 0) dedos.add(d);
+            onde[d][0] = apertados.getFloat(8 + d * 8);
+            onde[d][1] = apertados.getFloat(12 + d * 8);
+        }
+        try { return !dedos.isEmpty() && levantar(SystemClock.uptimeMillis(), dedos, onde); }
+        catch (RuntimeException e) { return false; }
+    }
+
+    /** O Android só aceita o cancelamento com exatamente os dedos que ele acha que estão na tela. */
+    private static boolean cancelar(int c) {
+        List<Integer> dedos = new ArrayList<>();
+        for (int d = 0; d < DEDOS; d++) if ((c >> d & 1) != 0) dedos.add(d);
+        long t = SystemClock.uptimeMillis();
+        try { return !dedos.isEmpty() && injeta(evento(t, t, MotionEvent.ACTION_CANCEL, dedos, new float[DEDOS][2])); }
+        catch (RuntimeException e) { return false; }
+    }
+    /** Sem anotação que sirva: tenta todos os conjuntos de dedos. */
+    private static boolean desgrudar() {
+        for (int c = 1; c < 1 << DEDOS; c++) if (cancelar(c)) return true;
+        return false;
     }
 
     private static boolean atender(Socket c, DataInputStream de) throws IOException {
@@ -104,7 +157,7 @@ public final class Mao {
             } else if (o == SOLTAR) parar();
             else if (o == FOTO) { int id = de.readInt(); new Thread(() -> foto(id)).start(); }
             else if (o == CASA) { tecla(KeyEvent.KEYCODE_HOME); }
-            else if (o == SAIR) return true;
+            else if (o == SAIR) { parar(); return true; }        // sair com um dedo na tela o deixaria preso
         }
     }
 
@@ -130,7 +183,9 @@ public final class Mao {
     }
 
     /** `t`: {x, y, x final, y final, início, fim} de cada dedo, em ms a partir de `zero`. */
-    private static void gesto(int v, int id, long zero, float[][] t) {
+    private static void gesto(int v, int id, long zero, float[][] t) { synchronized (DEDO) { umGesto(v, id, zero, t); } }       // nunca dois ao mesmo tempo
+    private static final Object DEDO = new Object();
+    private static void umGesto(int v, int id, long zero, float[][] t) {
         List<float[]> fila = new ArrayList<>();          // {quando, 0 = soltar, 1 = mover, 2 = encostar, dedo}
         int n = Math.min(DEDOS, t.length);
         for (int i = 0; i < n; i++) {
@@ -154,16 +209,34 @@ public final class Mao {
                 long agora = SystemClock.uptimeMillis();
                 if (q[1] == 2) {
                     if (dedos.isEmpty()) desceu = agora;
+                    int antes = conjunto(dedos);
                     dedos.add(d);
-                    injeta(evento(desceu, agora, dedos.size() == 1 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_POINTER_DOWN | dedos.size() - 1 << 8, dedos, onde));
+                    apertados.putFloat(8 + d * 8, onde[d][0]);
+                    apertados.putFloat(12 + d * 8, onde[d][1]);
+                    anotar(antes, conjunto(dedos));
+                    boolean foi = injeta(evento(desceu, agora, dedos.size() == 1 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_POINTER_DOWN | dedos.size() - 1 << 8, dedos, onde));
+                    if (!foi && dedos.size() == 1 && desgrudar()) {        // o Android recusou o primeiro dedo: havia dedos esquecidos na tela
+                        desceu = SystemClock.uptimeMillis();
+                        foi = injeta(evento(desceu, desceu, MotionEvent.ACTION_DOWN, dedos, onde));
+                    }
+                    if (!foi && dedos.size() == 1) {
+                        erro(RECUSOU);
+                        anotar(0, 0);
+                        dedos.clear();
+                        inteiro = false;
+                        break;
+                    }
                 } else if (q[1] == 1) injeta(evento(desceu, agora, MotionEvent.ACTION_MOVE, dedos, onde));
                 else {
                     int i = dedos.indexOf(d);
                     injeta(evento(desceu, agora, dedos.size() == 1 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_POINTER_UP | i << 8, dedos, onde));
+                    int antes = conjunto(dedos);
                     dedos.remove(i);
+                    anotar(antes, conjunto(dedos));
                 }
             }
-            if (!dedos.isEmpty()) injeta(evento(desceu, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, dedos, onde));
+            if (!dedos.isEmpty() && !levantar(desceu, dedos, onde)) injeta(evento(desceu, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, dedos, onde));
+            anotar(0, 0);
         } catch (RuntimeException e) { erro(String.valueOf(e.getMessage())); inteiro = false; }
         final boolean ok = inteiro;
         responder(s -> { s.writeByte(GESTO); s.writeInt(id); s.writeBoolean(ok); });
@@ -182,7 +255,8 @@ public final class Mao {
             c[i].pressure = c[i].size = 1;
         }
         // aparelho 0: a barrinha usa isso para saber que não foi a pessoa que encostou
-        return MotionEvent.obtain(desceu, agora, acao, n, p, c, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        return MotionEvent.obtain(desceu, agora, acao, n, p, c, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN,
+                acao == MotionEvent.ACTION_CANCEL && android.os.Build.VERSION.SDK_INT >= 33 ? 0x20 : 0);       // FLAG_CANCELED: o Android novo exige
     }
 
     // ---------- fotografar: vai direto para o app, sem passar por arquivo ----------

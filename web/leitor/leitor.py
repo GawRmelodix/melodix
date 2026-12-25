@@ -68,6 +68,7 @@ InferSession._verify_model = staticmethod(lambda *_: None)      # os modelos já
 DownloadFile.run = classmethod(lambda *_: None)
 _ocr_params = {}
 RAMOS = 1               # quantos pedaços da página são lidos ao mesmo tempo (o leitor.js decide pelo aparelho)
+NATIVO = False          # app Android com o Nucleo.java
 LENTO = 75              # uma leitura mais demorada que isso (s): aparelho fraco, sem releituras
 PDFS = {}               # nome -> {"paginas": [png], "textos": [str], "origem": fração ou None}
 gasto = {"leituras": 0, "tempo": 0.0, "puladas": 0, "sem_texto": 0}
@@ -303,7 +304,7 @@ def _abrir_ocr():
 
 def _inferencia(image_org, use_gpu_inference, batch_size, step_size, win_size):
     """O mesmo que segnet.inference, com os lotes divididos entre os ramos."""
-    if RAMOS < 2 or step_size < 0:
+    if step_size < 0 or RAMOS < 2 and not NATIVO:
         return _inferencia_original(image_org, use_gpu_inference, batch_size, step_size, win_size)
     if segnet._segnet_inference is None:
         segnet._segnet_inference = segnet.Segnet(use_gpu_inference)
@@ -315,7 +316,7 @@ def _inferencia(image_org, use_gpu_inference, batch_size, step_size, win_size):
     def lote(i):
         parte = cantos[i * batch_size:(i + 1) * batch_size]
         saida = segnet._segnet_inference.run(np.stack([segnet.extract_patch(imagem, y, x, win_size) for y, x in parte], axis=0))
-        return [np.argmax(s, axis=0) for s in saida]
+        return [s if s.ndim == 2 else np.argmax(s, axis=0) for s in saida]      # no app Android a classe de cada ponto já vem escolhida
     dados = []
     for r, erro in _varios(lote, -(-len(cantos) // batch_size)):
         if erro is not None:

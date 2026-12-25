@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <queries><package android:name="br.valkeyluz"/></queries>
-    <application android:label="Melodix Mobile" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@style/Tema">
+    <application android:label="Melodix Mobile" android:icon="@mipmap/icone" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@style/Tema">
         <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter>

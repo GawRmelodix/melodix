@@ -3,6 +3,7 @@ package br.valkeyluz;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -34,8 +35,10 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintWriter;
 
 /** O Melodix dentro do app (não usa a internet) e o botão que manda a música para a barra do jogo. */
 public final class Principal extends Activity {
@@ -135,7 +138,11 @@ public final class Principal extends Activity {
     @Override protected void onResume() {
         super.onResume();
         mostrarEstado();
-        Ligacao.tentar(this, ok -> { if (ok) Ativador.parar(this); mostrarEstado(); });
+        Ligacao.tentar(this, ok -> {
+            if (ok) Ativador.parar(this);
+            else Ativador.religar(this, foi -> { if (!isDestroyed()) mostrarEstado(); });      // já pareado e com a depuração ligada: ativa sem a pessoa tocar em nada
+            mostrarEstado();
+        });
     }
     private void mostrarEstado() { if (carregou && !isDestroyed()) tela.evaluateJavascript("window.valkeyEstado&&valkeyEstado()", null); }
     @Override protected void onDestroy() {
@@ -254,23 +261,54 @@ public final class Principal extends Activity {
                     "Continuar", () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 5));
             return;
         }
+        if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {        // sem elas não há onde digitar o código
+            passo("Faltam as notificações", "As notificações do valkey-luz estão desligadas, e é numa delas que você digita o código.\n\nLigue na próxima tela, volte e toque em Ativar.", "Abrir a tela",
+                    () -> abrir(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+            return;
+        }
+        String volta = Bloqueador.volta(this);
+        if (Bloqueador.ligado(this) || volta != null && !avisouVolta) {
+            avisouVolta = true;
+            passo(volta == null ? "O Bloqueador automático está ligado" : "O Bloqueador automático volta às " + volta,
+                    (volta == null ? "Essa proteção da Samsung não deixa o valkey-luz ser ativado."
+                            : "Você só pausou essa proteção da Samsung. Quando ela voltar, a música para e será preciso ativar de novo.")
+                    + "\n\nPara tocar sem interrupção, você pode desativar em Configurações > Segurança e privacidade > Bloqueador automático, sem escolher \"30 minutos\".\n\n"
+                    + "Enquanto ela está desativada, o celular aceita apps de fora das lojas e comandos pelo cabo USB. Ligue de novo quando terminar de jogar.\n\nDepois volte e toque em Ativar.",
+                    "Abrir a tela", () -> abrir(new Intent(Settings.ACTION_SECURITY_SETTINGS)));
+            return;
+        }
+        if (Settings.Global.getInt(getContentResolver(), Settings.Global.WIFI_ON, 1) == 0) {        // a Depuração por Wi-Fi se desliga sozinha sem ele
+            passo("O Wi-Fi está desligado", "A ativação só funciona com o Wi-Fi ligado e conectado. Ligue na próxima tela, volte e toque em Ativar.", "Abrir a tela",
+                    () -> abrir(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+            return;
+        }
         if (Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 1) {
             passo("Passo 1 de 2", "Na próxima tela, ache \"Número de compilação\" (Xiaomi: \"Versão do sistema\"; Samsung: fica dentro de \"Informações do software\") e toque nele 7 vezes seguidas.\n\n"
                     + "O celular vai dizer que você virou desenvolvedor. É só isso: volte aqui e toque em Ativar de novo.", "Abrir a tela", () -> abrir(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)));
             return;
         }
         if (Ligacao.pareado(this)) {
-            passo("Ligue de novo", "O celular reiniciou ou o app foi atualizado. Ligue a \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") na próxima tela e volte. Não precisa de código. O Wi-Fi tem que estar ligado.",
-                    "Abrir a tela", this::abrirDepuracao);
+            new AlertDialog.Builder(this).setTitle("Ligue de novo").setMessage("Ligue a \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") na próxima tela e volte. Se ela já estiver ligada, desligue e ligue. Normalmente não precisa de código.\n\nJá tentou e não ligou? Toque em \"Usar código novo\".")
+                    .setPositiveButton("Abrir a tela", (d, w) -> abrirDepuracao())
+                    .setNeutralButton("Usar código novo", (d, w) -> { Ligacao.pareado(this, false); pedirPermissao(); })
+                    .setNegativeButton("Agora não", null).show();
             return;
         }
-        passo("Passo 2 de 2", "Com o Wi-Fi ligado, na próxima tela:\n\n1. Ligue \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") e entre nela tocando no nome.\n"
-                + "2. Toque em \"Parear o dispositivo com um código de pareamento\".\n3. Vai aparecer uma notificação do valkey-luz. Sem fechar a janela, digite nela os 6 números.\n\n"
+        passo("Passo 2 de 2", "Com o Wi-Fi ligado, na próxima tela:\n\n1. Ligue \"Depuração USB\". Sem ela, se o Wi-Fi cair, a música para.\n2. Ligue \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") e entre nela tocando no nome.\n"
+                + "3. Toque em \"Parear o dispositivo com um código de pareamento\".\n4. Vai aparecer uma notificação do valkey-luz. Sem fechar a janela, digite nela os 6 números.\n\n"
+                + ""
                 + ("xiaomi".equalsIgnoreCase(Build.MANUFACTURER) ? "Só no seu celular (Xiaomi), ligue também \"Depuração USB (Configurações de segurança)\", na mesma lista.\n\n" : "")
                 + "O que isso libera: o valkey-luz passa a poder tocar na tela, ver a tela quando você aperta Tocar e mostrar a barrinha. As fotos não são guardadas e nada sai do celular. "
-                + "Depois de ativar, pode desligar a depuração.", "Abrir a tela", this::abrirDepuracao);
+                + "Quando terminar de jogar, pode desligar as duas depurações.", "Abrir a tela", this::abrirDepuracao);
     }
-    private boolean pediuAviso;
+    private boolean pediuAviso, avisouVolta;
+
+    /** Só o cabo ou a depuração enxergam: "dumpsys activity br.valkeyluz/.Principal" mostra o registro e a música, para achar defeitos. */
+    @Override public void dump(String prefixo, FileDescriptor d, PrintWriter s, String[] a) {
+        s.println(Musica.informacoes(this));
+        Musica.ultima(this);
+        s.println("MUSICA " + Tocador.dados);
+    }
     @Override public void onRequestPermissionsResult(int n, String[] p, int[] r) { if (n == 5) pedirPermissao(); }
 
     private void passo(String titulo, String texto, String botao, Runnable acao) {

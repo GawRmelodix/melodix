@@ -247,7 +247,8 @@ def _pautas_pdf(g):
                 continue
             for s in segs:
                 if y - s[1] <= 1 and min(x1, s[3]) - max(x0, s[2]) > .9 * min(x1 - x0, s[3] - s[2]):
-                    s[1], s[2], s[3] = int(y), min(s[2], int(x0)), max(s[3], int(x1))
+                    if x1 - x0 > .5 * (s[3] - s[2]):    # curto: é barra de nota encostada na linha, não a linha
+                        s[1], s[2], s[3] = int(y), min(s[2], int(x0)), max(s[3], int(x1))
                     break
             else:
                 segs.append([int(y), int(y), int(x0), int(x1)])
@@ -990,6 +991,10 @@ def _ler_pagina(path, state):
     if ultimas:
         state["bar"] = formula(ultimas)
     offset, measures = Fraction(0), []
+    com_notas = [(max(r[i][0] for r in parsed if i < len(r)), formula([r[i] for r in parsed if i < len(r)]))
+                 for i in range(len(parsed[0])) if any(i < len(r) and r[i][1] for r in parsed)]
+    # so conserta compassos compridos se a formula lida valer para a maior parte da pagina
+    confiavel = sum(a == b for a, b in com_notas) >= .6 * len(com_notas)
     for i, el in enumerate(parts[0].findall("measure")):
         rows = [r[i] for r in parsed if i < len(r)]
         esperado = formula(rows)
@@ -1002,12 +1007,46 @@ def _ler_pagina(path, state):
             for at, d, midi, hand, ties, written, explicit in sorted(ns, key=lambda n: n[0]):
                 # [início na página, duração, midi, explícita, compasso, mão, ligaduras, grafia, início no compasso]
                 n = [offset + at, d, midi, explicit, i + 1, hand, ties, written, at]
-                notes[hand].append(n)
                 comp["notas"].append(n)
+        if confiavel and lido > esperado and _encaixar(comp["notas"], esperado):
+            comp["duracao"], comp["encaixado"] = esperado, True
+            for n in comp["notas"]:
+                n[0] = offset + n[8]
+        for n in comp["notas"]:
+            notes[n[5]].append(n)
         measures.append(comp)
         offset += comp["duracao"]
     return measures, notes
 
+
+def _encaixar(notas, bar):
+    """Compasso lido mais comprido que a formula: poe as notas de volta dentro dele. O HOMR soma as vozes que se
+    cruzam (seminima com uma colcheia por cima do fim) como se viessem uma depois da outra, e a musica atrasa dali em
+    diante. Altera `notas` e devolve True; se nao houver um jeito claro, nao mexe e devolve False."""
+    maos = [sorted((n for n in notas if n[5] == mao), key=lambda n: n[8]) for mao in ("RH", "LH")]
+    maos = [(m, sorted({n[8] for n in m}), max(n[8] + n[1] for n in m) - bar) for m in maos if m]
+    cortes = []                                 # de onde em diante puxar cada mao; None: so as duracoes passam
+    for da_mao, tempos, sobra in maos:
+        corte = None
+        if tempos[-1] >= bar:
+            if len(tempos) > 1 and tempos[-1] - sobra > tempos[-2]:
+                corte = tempos[-1]              # so a ultima nota passou: ela comeca com a anterior ainda soando
+            else:                               # buraco sem nota, do tamanho exato da sobra: fecha
+                corte = next((b for a, b in zip(tempos, tempos[1:])
+                              if b - max(n[8] + n[1] for n in da_mao if n[8] <= a) == sobra), -1)
+        cortes.append(corte)
+    for k, (_, tempos, sobra) in enumerate(maos):       # as duas maos atrasaram juntas: vale o corte da outra
+        if cortes[k] == -1:
+            outro = next((c for c, m in zip(cortes, maos) if c not in (None, -1) and m[2] == sobra), None)
+            if outro is None or any(outro - sobra <= t < outro for t in tempos):
+                return False
+            cortes[k] = outro
+    for (da_mao, _, sobra), corte in zip(maos, cortes):
+        for n in da_mao:
+            if corte is not None and n[8] >= corte:
+                n[8] -= sobra
+            n[1] = min(n[1], bar - n[8])
+    return True
 
 def _corrigir_oitava(notes):
     """Sobe a RH 1 oitava só se a mediana ficar abaixo de Sol3 (MIDI 55): leitura em clave de Fá."""
@@ -1131,7 +1170,7 @@ def xml_to_mid(paginas, out, state, model=None):
         tempos = [(Fraction(0), state.get("bpm_texto") or 120)]
     elif min(t for t, _ in tempos) > 0:     # sem marca no início: não cair no 120 implícito do MIDI
         tempos.insert(0, (Fraction(0), state.get("bpm_texto") or 120))
-    state["irregulares"] = [(m["pagina"], m["n"]) for m in todos if m["lido"] != m["esperado"]]
+    state["irregulares"] = [(m["pagina"], m["n"]) for m in todos if m["lido"] != m["esperado"] and not m.get("encaixado")]
     mid = mido.MidiFile(ticks_per_beat=TPB)
     for hand in ("RH", "LH"):
         ev = []

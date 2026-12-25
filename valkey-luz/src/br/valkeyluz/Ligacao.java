@@ -34,6 +34,8 @@ final class Ligacao {
 
     static volatile String emFoco;             // app que está na frente
     static volatile String ultimoErro;
+    /** Lê e apaga: um erro antigo não pode explicar uma recusa nova. */
+    static String erroDoToque() { String e = String.valueOf(ultimoErro); ultimoErro = null; return e; }
     static Runnable mudouFoco;
 
     private final Socket fio;

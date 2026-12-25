@@ -2,24 +2,34 @@
 
 Converte partitura (print `.png`/`.jpg` ou `.pdf`) em um script AutoHotkey v2 que toca a música em pianos virtuais de jogos. A conversão roda no seu computador.
 
-## Qual baixar
+## Baixar
 
-Os downloads ficam na página de [*Releases*](https://github.com/GawRmelodix/melodix/releases):
+**No celular Android, baixe os dois:**
 
-| Para | Baixe | O que faz |
-| --- | --- | --- |
-| Computador com Windows | `Melodix.zip` | Converte print, PDF e MIDI e toca no jogo |
-| Celular Android | `melodix-mobile-….apk` | Lê PDF, print e MIDI no próprio celular e gera o `.mid`. Continua lendo com a tela apagada, e só pede permissão para avisar no fim. Não usa a internet |
-| Celular Android | `valkey-luz-….apk` | Toca o `.mid` no piano do jogo. Precisa do Android 11 ou mais novo e de uma ativação guiada na primeira vez. Nada sai do celular |
+### 📱 [Baixar o Melodix Mobile](https://github.com/GawRmelodix/melodix/releases/latest/download/melodix-mobile.apk)
+
+Lê PDF, print ou MIDI no próprio celular e prepara a música. Android 8 ou mais novo, 255 MB.
+
+### 🎹 [Baixar o valkey-luz](https://github.com/GawRmelodix/melodix/releases/latest/download/valkey-luz.apk)
+
+Toca a música no piano do jogo. Android 11 ou mais novo, 2 MB. Precisa de uma ativação guiada na primeira vez.
+
+**No computador com Windows:**
+
+### 💻 [Baixar o Melodix para PC](https://github.com/GawRmelodix/melodix/releases/latest/download/Melodix.zip)
+
+Converte print, PDF e MIDI e toca no jogo. 397 MB.
+
+Os links baixam sempre a versão mais nova. As novidades ficam em [*Releases*](https://github.com/GawRmelodix/melodix/releases/latest).
 
 ## Usar no celular
 
-1. Na página de *Releases*, baixe o `melodix-mobile-….apk` e o `valkey-luz-….apk`.
+1. Baixe o **Melodix Mobile** e o **valkey-luz** pelos links lá em cima.
 2. Abra cada arquivo e toque em **Instalar**. Se o celular pedir, permita que o navegador ou o gerenciador de arquivos instale apps.
 3. Se o Google Play Protect disser *A verificação do app é recomendada*, toque em **Verificar app**. Quando aparecer *Este app parece seguro*, toque em **Instalar**.
 4. No Melodix Mobile, escolha o PDF, o print ou o MIDI e toque em **Abrir no valkey-luz**.
 5. No valkey-luz, toque em **Ativar** na primeira vez (veja abaixo) e depois em **Tocar no jogo**.
-6. Sente no piano do jogo, na opção *pc* ou *mobile*, e aperte **Tocar** na barrinha.
+6. Sente no piano do jogo, na opção *pc* ou *mobile*, e aperte **Tocar** na barrinha. Deixe a música pronta antes de sentar: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.
 
 O Melodix Mobile funciona do Android 8 para cima, e o valkey-luz, do Android 11 para cima. Os dois precisam do *Android System WebView* atualizado.
 
@@ -33,15 +43,19 @@ O Android não deixa um app tocar na tela de outro sem autorização. O valkey-l
 2. Ligue a *Depuração por Wi-Fi* e toque em *Parear o dispositivo com um código de pareamento*.
 3. Digite os 6 números na notificação do valkey-luz. Em celular Xiaomi, Redmi ou POCO, ligue também *Depuração USB (Configurações de segurança)*, na mesma lista.
 
-Depois disso, pode desligar a depuração. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; o código não é mais pedido.
+Deixe a depuração ligada enquanto joga: em alguns celulares, desligá-la para a música. Ligar também a *Depuração USB* ajuda a música a continuar se o Wi-Fi cair. Quando terminar, pode desligar as duas. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; quase sempre o código não é mais pedido.
+
+**Em celular Samsung**, o *Bloqueador automático* não deixa o valkey-luz funcionar. Se você só o pausar por 30 minutos, ele volta sozinho e a música para. Dá para desativá-lo em *Configurações > Segurança e privacidade > Bloqueador automático*. Ele é uma proteção: desativado, o celular aceita apps de fora das lojas e comandos pelo cabo USB. Ligue de novo quando terminar de jogar.
+
+**Tocou e não saiu som?** Confira o volume de mídia do celular.
 
 Essa autorização é ampla: ela permite controlar o celular como um cabo ligado a um computador permitiria. O valkey-luz só a usa para tocar na tela, fotografá-la, saber qual app está aberto, ir para a tela inicial e mostrar a barrinha. O código está em `valkey-luz/src`. Para tirar o acesso, desinstale o app e, na tela da *Depuração por Wi-Fi*, esqueça o dispositivo *valkey-luz*.
 
-No piano *mobile*, o valkey-luz muda o tamanho das teclas para a música caber na tela, e fecha o chat do jogo se ele atrapalhar; o botão *RESET* do jogo desfaz o tamanho. A cada **Tocar**, ele também volta o tom (*Transposition*) para 0. Não mexa no piano durante a música: o app para, avisa e arruma quando você apertar **Tocar** de novo. Para isso ele olha a tela ao apertar **Tocar** e quando alguém encosta nela durante a música; as fotos não são guardadas nem enviadas. Ele acha as teclas sozinho. Ler uma página leva alguns minutos e usa bastante memória. Em celular fraco, converta no computador e abra o `.mid` ou o `.ahk` no valkey-luz. Alguns jogos proíbem tocar automático, então confira as regras.
+No piano *mobile*, o valkey-luz muda o tamanho das teclas para a música caber na tela, e fecha o chat do jogo se ele atrapalhar; o botão *RESET* do jogo desfaz o tamanho. A cada **Tocar**, ele também volta o tom (*Transposition*) para 0. Não mexa no piano durante a música: o app para, avisa e arruma quando você apertar **Tocar** de novo. Com a música tocando, **Parar** e **X** pedem um segundo toque. Para achar e conferir o piano, ele olha a tela ao apertar **Tocar** e quando alguém encosta nela durante a música; as fotos não são guardadas nem enviadas. Ele acha as teclas sozinho. Ler uma página leva alguns minutos e usa bastante memória. Em celular fraco, converta no computador e abra o `.mid` ou o `.ahk` no valkey-luz. Alguns jogos proíbem tocar automático, então confira as regras.
 
 ## Usar o programa pronto (Windows)
 
-1. Baixe o `Melodix.zip` na página de *Releases* deste repositório.
+1. Baixe o **Melodix para PC** pelo link lá em cima.
 2. Extraia o zip inteiro. Aparecem duas coisas: o `Melodix.exe` e a pasta `arquivos`. Deixe as duas juntas.
 3. Abra o `Melodix.exe`, arraste os prints ou o PDF e clique em **Converter**.
 4. Clique em **Abrir no AutoHotkey**, depois no piano do jogo, e aperte `F1`.

@@ -1,4 +1,4 @@
-﻿# Monta os APKs sem Gradle.  powershell -ExecutionPolicy Bypass -File valkey-luz\montar.ps1 [-App melodix-mobile]
+# Monta os APKs sem Gradle.  powershell -ExecutionPolicy Bypass -File valkey-luz\montar.ps1 [-App melodix-mobile]
 # Precisa de: JDK 17, build-tools 35 e platform 35 em $Ferramentas (pastas jdk, build-tools, platforms).
 param([ValidateSet('valkey-luz', 'melodix-mobile')][string]$App = 'valkey-luz', [string]$Ferramentas = (Join-Path $PSScriptRoot '..\..\..\ferramentas-android'), [string]$Python = (Join-Path $PSScriptRoot '..\.venv\Scripts\python.exe'))
 $ErrorActionPreference = 'Stop'
@@ -20,12 +20,21 @@ Invoke-Etapa 'icone' { & $Python "$aqui\icone.py" "$o\res" }
 $versao = [regex]::Match((Get-Content "$aqui\versao.txt" -Raw), '([\d.]+)\s+(\d+)')
 Invoke-Etapa 'aapt2 compile' { & "$bt\aapt2.exe" compile --dir "$o\res" -o "$o\res.zip" }
 Invoke-Etapa 'aapt2 link' { & "$bt\aapt2.exe" link "$o\res.zip" -I $jar --manifest "$aqui\AndroidManifest.xml" -A "$o\assets" --java "$o\gen" --version-name $versao.Groups[1].Value --version-code $versao.Groups[2].Value -o "$o\base.apk" }
+$ort = if ($App -eq 'melodix-mobile') { (Resolve-Path "$F\onnxruntime-*\aar" | Select-Object -Last 1).Path }      # onnxruntime-android, do Maven Central, aberto como zip
+$ortJar = if ($ort) { "$ort\classes.jar" }
 $fontes = Get-ChildItem "$aqui\src", "$o\gen" -Recurse -Filter *.java | ForEach-Object FullName
-Invoke-Etapa 'javac' { & javac -encoding UTF-8 -source 11 -target 11 -Xlint:-options -nowarn -classpath $jar -d "$o\classes" $fontes }
+Invoke-Etapa 'javac' { & javac -encoding UTF-8 -source 11 -target 11 -Xlint:-options -nowarn -classpath (($jar, $ortJar | Where-Object { $_ }) -join ';') -d "$o\classes" $fontes }
 $classes = Get-ChildItem "$o\classes" -Recurse -Filter *.class | ForEach-Object FullName
-Invoke-Etapa 'd8' { & java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $jar --output "$o\dex" $classes }
+Invoke-Etapa 'd8' { & java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $jar --output "$o\dex" $classes $ortJar }
 Invoke-Etapa 'dex no apk' { & jar uf "$o\base.apk" -C "$o\dex" classes.dex }
 # o aapt2 do Windows grava subpastas com a barra invertida, e o Android não acha: quem põe as subpastas é o jar
+if ($ort) {
+    foreach ($a in 'arm64-v8a', 'armeabi-v7a') { New-Item -ItemType Directory "$o\nativo\lib\$a" | Out-Null; Copy-Item "$ort\jni\$a\*.so" "$o\nativo\lib\$a" }
+    Invoke-Etapa 'motor no apk' { & jar uf "$o\base.apk" -C "$o\nativo" lib }
+    # os modelos vão sem compressão: o app os usa direto do APK, sem copiar para a memória
+    New-Item -ItemType Directory "$o\cru\assets\leitor" | Out-Null; Move-Item "$o\extra\assets\leitor\*.onnx" "$o\cru\assets\leitor"
+    Invoke-Etapa 'modelos no apk' { & jar uf0 "$o\base.apk" -C "$o\cru" assets }
+}
 if (Test-Path "$o\extra") { Invoke-Etapa 'subpastas no apk' { & jar uf "$o\base.apk" -C "$o\extra" assets } }
 Invoke-Etapa 'nomes' { & $Python -c "import sys,zipfile; sys.exit(any(chr(92) in i.orig_filename for i in zipfile.ZipFile(sys.argv[1]).infolist()))" "$o\base.apk" }
 Invoke-Etapa 'zipalign' { & "$bt\zipalign.exe" -f -p 4 "$o\base.apk" "$o\alinhado.apk" }

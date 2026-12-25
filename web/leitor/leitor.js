@@ -31,16 +31,45 @@ async function abrirPython() {
   const {loadPyodide} = await import(AQUI + 'pyodide.mjs');
   const py = await loadPyodide({indexURL: AQUI, stdout: guarda, stderr: guarda, packages: ['numpy', 'opencv-python', 'pillow']});
   py.unpackArchive(await pega('leitor.zip'), 'zip', {extractDir: '/app'});
+  if (NO_APP) py.unpackArchive(await pega('pyc.zip'), 'zip', {extractDir: '/'});       // as bibliotecas já compiladas: abre na metade do tempo
   return py;
 }
 const aquecido = NO_APP ? abrirPython() : null;
 aquecido?.catch(() => {});       // se falhar, quem avisa é o ler()
 
-async function ler(arquivos, leve, umSo) {
+// no app Android quem roda os modelos é o próprio aparelho, em vários núcleos (Nucleo.java). O pedido vai pela página e a resposta volta como um arquivo do app
+let nucleos = 0;
+async function pedirNucleo(cabeca, dados = []) {
+  const c = new TextEncoder().encode(JSON.stringify(cabeca)), pedido = new Uint8Array(4 + c.length + dados.reduce((s, d) => s + d.byteLength, 0));
+  new DataView(pedido.buffer).setUint32(0, c.length, true); pedido.set(c, 4);
+  let k = 4 + c.length; for (const d of dados) { pedido.set(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), k); k += d.byteLength; }
+  let b64 = pedido.toBase64?.();
+  if (!b64) { const p = []; for (let i = 0; i < pedido.length; i += 24573) p.push(btoa(String.fromCharCode.apply(null, pedido.subarray(i, i + 24573)))); b64 = p.join(''); }
+  const id = `${Date.now()}-${++nucleos}`; diz({nucleo: id, b64});
+  const r = await fetch(`/_nucleo/${id}`); if (!r.ok) throw new Error('nucleo: ' + r.status);
+  const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true), o = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  if (o.erro) throw new Error('nucleo: ' + o.erro);
+  return [o, b, 4 + n];
+}
+const LISTA = {float32: Float32Array, int64: BigInt64Array, int32: Int32Array, uint8: Uint8Array, bool: Uint8Array};
+let vez = Promise.resolve();       // abrir e fechar modelos um de cada vez: ninguém fecha o que outro posto acabou de abrir
+const naVez = f => (vez = vez.then(f, f));
+async function rodarNoNucleo({op, nome, entradas, saidas, pauta}) {
+  if (op === 'decodificar') {
+    const {contexto, ...resto} = pauta, [o, b, i] = await pedirNucleo({op, nome, pauta: resto}, [contexto]);
+    return {lidos: [...new Int32Array(b.slice(i, i + o.lidos))], atencao: new Float32Array(b.slice(i + o.lidos, i + o.lidos + o.atencao)), formato: o.formato};
+  }
+  const es = Object.entries(entradas).map(([n, t]) => ({nome: n, t})), pautas = /^segnet/.test(nome);       // aqui os pontos são inteiros de 0 a 255 e só interessa a classe de cada um: 4 vezes menos dados na ida e 24 na volta
+  if (pautas) for (const e of es) e.t = {type: 'pontos', dims: e.t.dims, data: Uint8Array.from(e.t.data)};
+  let [o, b, i] = await pedirNucleo({op, nome, saidas, classes: pautas, entradas: es.map(({nome, t}) => ({nome, type: t.type, dims: [...t.dims], bytes: t.data.byteLength}))}, es.map(e => e.t.data));
+  return o.lista.map(t => { const data = new LISTA[t.type](b.slice(i, i += t.bytes)); return {type: t.type, data, dims: t.dims, size: data.length}; });
+}
+
+async function ler(arquivos, leve, umSo, nativo) {
   lista = await (await fetch(AQUI + 'lista.json')).json();
   const fios = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
   // o WebView do Android não deixa os núcleos dividirem memória: em vez de fios, vários processos, cada um com sua parte da página
-  const ramos = leve || umSo || fios > 1 ? 1 : (navigator.hardwareConcurrency || 2) >= 8 ? 3 : (navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1;
+  const ramos = umSo ? 1 : nativo ? leve ? 2 : 3 : leve || fios > 1 ? 1 : (navigator.hardwareConcurrency || 2) >= 8 ? 3 : (navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1;
   // cada processo tem um grupo de modelos vivo por vez, para caber em celular
   const nomes = [], grupo = n => /segnet/.test(n) ? 1 : /coder|numbers/.test(n) ? 2 : /ocr/i.test(n) ? 3 : 4;
   const pedidos = []; let reservado = false;
@@ -48,7 +77,7 @@ async function ler(arquivos, leve, umSo) {
   const processo = URL.createObjectURL(new Blob([`const AQUI = ${JSON.stringify(AQUI)};\n${codigo}`], {type: 'text/javascript'}));
   const novoPosto = () => {
     const p = {livre: true, grupo: 0, abertos: new Set(), fila: [], quebrou: null, w: null};
-    p.pede = (m, levar) => new Promise((sim, nao) => {
+    p.pede = (m, levar) => nativo ? rodarNoNucleo(m) : new Promise((sim, nao) => {
       if (p.quebrou) return nao(p.quebrou);
       if (!p.w) {
         p.w = new Worker(processo, {type: 'module'});
@@ -63,9 +92,10 @@ async function ler(arquivos, leve, umSo) {
   const atender = async (i, {nome, trabalho, sim, nao}) => {
     let p = postos[i];
     try {
-      if (p.grupo && p.grupo !== grupo(nome)) { p.w?.terminate(); p = postos[i] = novoPosto(); p.livre = false; }
+      if (p.grupo && p.grupo !== grupo(nome)) { if (nativo) await naVez(async () => { const sai = [...p.abertos].filter(n => !postos.some(q => q !== p && q.abertos.has(n))); p.abertos.clear(); if (sai.length) await pedirNucleo({op: 'fechar', nomes: sai}); }); p.w?.terminate(); p = postos[i] = novoPosto(); p.livre = false; }
       p.grupo = grupo(nome); let r = null;
-      if (!p.abertos.has(nome)) { const bytes = await pega(nome); r = await p.pede({op: 'abrir', nome, bytes}, [bytes.buffer]); p.abertos.add(nome); }
+      if (!p.abertos.has(nome) && nativo) await naVez(async () => { [r] = await pedirNucleo({op: 'abrir', nome}); p.abertos.add(nome); });
+      if (!p.abertos.has(nome)) { for (const parte of /^decoder/.test(nome) ? ['cruz_' + nome, nome] : [nome]) { const bytes = await pega(parte); r = await p.pede({op: 'abrir', nome: parte, bytes}, [bytes.buffer]); } p.abertos.add(nome); }
       sim(trabalho ? await trabalho(p) : r);
     } catch (e) { nao(e); } finally { postos[i].livre = true; distribuir(); }
   };
@@ -106,7 +136,7 @@ async function ler(arquivos, leve, umSo) {
     else py.FS.writeFile(c, a.bytes);
   }
   arquivos = null;
-  py.globals.set('_dados', JSON.stringify({caminhos, pdfs, leve, ramos, celular: NO_APP || /Android|iPhone|iPad/i.test(navigator.userAgent)}));
+  py.globals.set('_dados', JSON.stringify({caminhos, pdfs, leve, ramos, nativo, celular: NO_APP || /Android|iPhone|iPad/i.test(navigator.userAgent)}));
   py.globals.set('_progresso', (f, m) => diz({progresso: f, texto: m}));
   try {
     const r = JSON.parse(await py.runPythonAsync(`
@@ -116,16 +146,18 @@ import leitor
 _d = json.loads(_dados)
 leitor.PDFS.update(_d["pdfs"])
 leitor.RAMOS = _d["ramos"]
+leitor.NATIVO = bool(_d["nativo"])
 if _d["leve"]: leitor.economizar()
 if _d["celular"]: leitor.ter_pressa()
 leitor.ler(_d["caminhos"], _progresso)`));
+    if (nativo) await naVez(() => pedirNucleo({op: 'fechar'}));
     if (r.erro) return {erro: r.erro, piano: r.piano};
     return {...r, registro: registro.join('\n'), midi: py.FS.readFile('/tmp/saida.mid'), memoria: Math.round(py._module.HEAPU8.length / 1e6)};
   } catch (e) { e.registro = registro.join('\n'); throw e; }
 }
 
 self.onmessage = async ({data}) => {
-  try { diz({fim: await ler(data.arquivos, !!data.leve, !!data.umSo)}); }
+  try { diz({fim: await ler(data.arquivos, !!data.leve, !!data.umSo, !!data.nativo)}); }
   catch (e) {
     const s = String(e?.stack || e) + '\n' + (e?.registro || '');
     diz({falha: s.slice(-6000), motivo: /memory|allocat|OOM|bad_alloc|RangeError/i.test(s) ? 'memoria' : /rede:|Failed to fetch|NetworkError|dynamically imported/i.test(s) ? 'rede' : 'outro'});

@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -34,12 +35,19 @@ import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** O Melodix no celular: lê PDF, print ou MIDI, gera o .mid para o valkey-luz (ou .ahk para o PC) e toca a prévia. Tudo dentro do aparelho: não usa a internet, e a única permissão que pergunta é a de avisar quando a música fica pronta. */
 public final class Principal extends Activity {
@@ -50,6 +58,9 @@ public final class Principal extends Activity {
     private ValueCallback<Uri[]> escolha;
     private boolean carregou, lendo, visivel;
     private Uri pendente;
+    private final Map<String, CompletableFuture<byte[]>> respostas = new ConcurrentHashMap<>();
+    private final Nucleo nucleo = new Nucleo(this::modelo, Nucleo.fiosBons());
+    private final ExecutorService contas = Executors.newFixedThreadPool(4);
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -130,6 +141,8 @@ public final class Principal extends Activity {
         if (carregou) tela.evaluateJavascript("window.melodixEstado&&melodixEstado()", null);
     }
     @Override protected void onDestroy() {
+        contas.execute(nucleo::fechar);
+        contas.shutdown();
         Leitura.parar(this);
         ((ViewGroup) tela.getParent()).removeView(tela);
         tela.destroy();
@@ -163,12 +176,40 @@ public final class Principal extends Activity {
         Map<String, String> cab = new HashMap<>();
         cab.put("Cross-Origin-Opener-Policy", "same-origin");
         cab.put("Cross-Origin-Embedder-Policy", "require-corp");
+        if (CASA.equals(u.getHost()) && c.startsWith("_nucleo/"))
+            return new WebResourceResponse("application/octet-stream", null, 200, "OK", cab, new Resposta(resposta(c.substring(8)), c.substring(8)));
         if (CASA.equals(u.getHost()) && !c.contains("..")) try {
             String tipo = c.endsWith(".html") ? "text/html" : c.endsWith("js") ? "text/javascript" : c.endsWith(".wasm") ? "application/wasm"
                     : c.endsWith(".json") ? "application/json" : c.endsWith(".webp") ? "image/webp" : "application/octet-stream";
             return new WebResourceResponse(tipo, tipo.startsWith("text") || tipo.endsWith("json") ? "utf-8" : null, 200, "OK", cab, getAssets().open(c));
         } catch (IOException falta) { }
         return new WebResourceResponse("text/plain", "utf-8", 404, "Nao existe", cab, new ByteArrayInputStream(new byte[0]));
+    }
+
+    private CompletableFuture<byte[]> resposta(String id) { return respostas.computeIfAbsent(id, k -> new CompletableFuture<>()); }
+
+    /** A resposta do Nucleo como arquivo: quem lê espera a conta terminar. */
+    private final class Resposta extends InputStream {
+        private final CompletableFuture<byte[]> futuro;
+        private final String id;
+        private InputStream pronta;
+        Resposta(CompletableFuture<byte[]> futuro, String id) { this.futuro = futuro; this.id = id; }
+        private InputStream pronta() throws IOException {
+            if (pronta == null) try { pronta = new ByteArrayInputStream(futuro.get()); respostas.remove(id); }
+            catch (Exception e) { throw new IOException(e); }
+            return pronta;
+        }
+        @Override public int read() throws IOException { return pronta().read(); }
+        @Override public int read(byte[] b, int i, int n) throws IOException { return pronta().read(b, i, n); }
+        @Override public int available() throws IOException { return pronta().available(); }
+    }
+
+    // os modelos ficam sem compressão no APK: são usados direto do arquivo, sem copiar para a memória
+    private ByteBuffer modelo(String nome) throws IOException {
+        if (!nome.matches("[\\w.-]+\\.onnx")) throw new IOException(nome);
+        try (AssetFileDescriptor a = getAssets().openFd("leitor/" + nome); FileInputStream e = a.createInputStream()) {
+            return e.getChannel().map(FileChannel.MapMode.READ_ONLY, a.getStartOffset(), a.getLength());
+        }
     }
 
     // "Abrir com Melodix" num PDF, print ou MIDI
@@ -225,11 +266,14 @@ public final class Principal extends Activity {
             runOnUiThread(() -> {
                 if (lendo == sim) return;
                 lendo = sim;
-                if (!sim) { Leitura.parar(Principal.this); if (!visivel) { tela.dispatchWindowVisibilityChanged(View.GONE); tela.onPause(); } return; }
+                if (!sim) { contas.execute(() -> { nucleo.fechar(); respostas.values().removeIf(CompletableFuture::isDone); });Leitura.parar(Principal.this); if (!visivel) { tela.dispatchWindowVisibilityChanged(View.GONE); tela.onPause(); } return; }
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0);
                 Leitura.comecar(Principal.this);
             });
+        }
+        @JavascriptInterface public void nucleo(String id, String b64) {
+            contas.execute(() -> resposta(id).complete(nucleo.atender(Base64.decode(b64, Base64.DEFAULT))));
         }
         @JavascriptInterface public void andamento(String texto, int parte) { runOnUiThread(() -> { if (lendo) Leitura.andamento(Principal.this, texto, parte); }); }
         @JavascriptInterface public void terminou(String titulo) {        // só avisa quem saiu da tela

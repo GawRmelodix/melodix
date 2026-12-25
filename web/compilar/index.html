@@ -1,0 +1,37 @@
+<!-- Gera pyc.zip e o python_stdlib.zip ja compilado (o app abre mais rapido). Sirva esta pasta com as pecas em leitor/, abra ?gera e grave os dois POST em ferramentas-web/pyodide. -->
+<!DOCTYPE html><meta charset=utf-8><title>pyc</title><script type=module>
+globalThis.melodixModelos = {}; const L = new URL('leitor/', location.href).href, T = {}; let t = performance.now(); const m = n => { T[n] = Math.round(performance.now() - t); t = performance.now(); };
+const {loadPyodide} = await import(L + 'pyodide.mjs');
+const py = await loadPyodide({indexURL: L}); m('python');
+await py.loadPackage(['numpy', 'opencv-python', 'pillow']); m('pacotes');
+py.unpackArchive(await (await fetch(L + 'leitor.zip')).arrayBuffer(), 'zip', {extractDir: '/app'}); m('zip');
+const novo = await fetch('leitor/pyc.zip'); if (novo.ok && !location.search) { py.unpackArchive(await novo.arrayBuffer(), 'zip', {extractDir: '/'}); m('pyc'); }
+await py.runPythonAsync('import sys; sys.path.insert(0,"/app"); import leitor'); m('import'); window.T = T;
+if (location.search === '?gera') {
+ await py.runPythonAsync(`
+import sys, zipfile, py_compile, importlib.util, marshal, hashlib, os
+from pathlib import Path
+arqs = {m.__file__ for m in list(sys.modules.values()) if (getattr(m, "__file__", None) or "").endswith(".py")}
+print(len(arqs), sorted({a.split("/")[1]+"/"+a.split("/")[2] for a in arqs}))
+arqs |= {str(p) for d in ("homr","rapidocr","omegaconf") for p in Path("/app", d).rglob("*.py")}
+std = [a for a in arqs if ".zip/" in a]; fora = [a for a in arqs if ".zip/" not in a and a.split("/")[2] not in ("leitor.py","onnxruntime.py","scripts") and not a.startswith("/home")]
+with zipfile.ZipFile("/tmp/pyc.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    for a in sorted(fora):
+        try: c = py_compile.compile(a, cfile="/tmp/x.pyc", dfile=a, doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        except Exception as e: print("fora", a, e); continue
+        z.writestr(zipfile.ZipInfo(importlib.util.cache_from_source(a).lstrip("/"),(2024,1,1,0,0,0)), Path("/tmp/x.pyc").read_bytes(), zipfile.ZIP_DEFLATED, 9)
+velho = zipfile.ZipFile([p for p in sys.path if p.endswith(".zip")][0])
+with zipfile.ZipFile("/tmp/std.zip","w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    for i in velho.infolist():
+        d = velho.read(i)
+        if i.filename.endswith(".py") and "/test" not in i.filename:
+            try:
+                h = importlib.util.source_hash(d); cod = compile(d, "/lib/python314.zip/"+i.filename, "exec", dont_inherit=True, optimize=0)
+                z.writestr(zipfile.ZipInfo(i.filename+"c",(2024,1,1,0,0,0)), importlib.util.MAGIC_NUMBER + (1).to_bytes(4,"little") + h + marshal.dumps(cod), zipfile.ZIP_DEFLATED, 9)
+            except SyntaxError as e: print("std fora", i.filename)
+        z.writestr(zipfile.ZipInfo(i.filename,(2024,1,1,0,0,0)), d, zipfile.ZIP_DEFLATED, 9)
+print("sys.path", sys.path, len(fora), len(std), sys.version)
+`);
+ for (const n of ['pyc', 'std']) await fetch('/' + n + '.zip', {method: 'POST', body: py.FS.readFile(`/tmp/${n}.zip`)}); }
+document.body.textContent = 'fim ' + JSON.stringify(T);
+</script>

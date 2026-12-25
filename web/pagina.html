@@ -184,7 +184,7 @@ window.melodixAjuda = window.Valkey ? `<div class="m-alerta"><h1 id="m-bv-titulo
 <li>Toque 7 vezes em <b>Número de compilação</b> e volte aqui.</li>
 <li>Toque em <b>Ativar</b> de novo, ligue a <b>Depuração por Wi-Fi</b> e entre nela.</li>
 <li>Toque em <b>Parear com código</b> e digite os 6 números na notificação do valkey-luz.</li></ol>
-<p>No Xiaomi, Redmi ou POCO, ligue também <b>Depuração USB (Configurações de segurança)</b>, na mesma lista. Não precisa de computador. Se o celular reiniciar, toque em Ativar e ligue a depuração de novo, sem código.</p></section>
+<p>No Xiaomi, Redmi ou POCO, ligue também <b>Depuração USB (Configurações de segurança)</b>, na mesma lista. Não precisa de computador. Se o celular reiniciar, toque em Ativar e ligue a depuração de novo; quase sempre é sem código.</p><p>No Samsung, o <b>Bloqueador automático</b> para a música. Se você só pausar por 30 minutos, ele volta sozinho. O app avisa e mostra onde fica.</p><p>Tocou e não saiu som? Aumente o volume do celular.</p></section>
 <section><h2>2. Trazer a música</h2>
 <ol><li>Tem um <b>MIDI</b>? Toque em <b>Escolher MIDI ou .ahk</b>.</li>
 <li>Tem <b>PDF ou print</b>? Converta no Melodix Mobile e toque lá em <b>Abrir no valkey-luz</b>.</li>
@@ -194,7 +194,7 @@ window.melodixAjuda = window.Valkey ? `<div class="m-alerta"><h1 id="m-bv-titulo
 <ol><li>Toque em <b>Tocar no jogo</b>. O Roblox abre com uma barrinha por cima.</li>
 <li>Sente no piano e escolha <b>pc</b> ou <b>mobile</b>: os dois funcionam.</li>
 <li>Com o piano aberto, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li></ol>
-<p>Ele acha as teclas sozinho e começa depois de alguns segundos.</p></section>
+<p>Ele acha as teclas sozinho e começa depois de alguns segundos. Deixe a música pronta <b>antes</b> de sentar no piano: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.</p></section>
 </div>
 <section class="m-depois"><h2>Durante a música</h2>
 <p>Não mexa no piano nem abra o chat. Se mexer, o app para e avisa: aperte <b>Tocar</b> e ele arruma tudo. Celular fraco? Ligue o <b>Modo leve</b>. Alguns jogos proíbem tocar automático, então confira as regras.</p></section>` : `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
@@ -302,6 +302,10 @@ async function abrirPdf(f, conta) {
   await doc.loadingTask.destroy();
   return {nome: f.name, paginas, textos, origem};
 }
+const novoLeitor = () => new Worker('leitor/leitor.js', {type: 'module'});
+let adiantado = null;
+const dispensar = () => { adiantado?.terminate(); adiantado = null; };       // no app, o leitor já vai abrindo enquanto a pessoa escolhe o arquivo
+if (window.MelodixApp) { $('escolher').addEventListener('click', () => { if (!leitura) adiantado ||= novoLeitor(); }); $('arquivo').addEventListener('cancel', dispensar); }
 async function lerPartitura(arquivos) {
   parar();
   if (window.Valkey) throw new Motor.Aviso('PDF e print se convertem no Melodix Mobile. Ele gera o .mid para abrir aqui.');
@@ -312,8 +316,13 @@ async function lerPartitura(arquivos) {
   cancelar.type = 'button'; caixa.append(texto, barra, nota, cancelar); mostrar([caixa], false);
   const eu = {}, inicio = Date.now(); leitura = eu; window.melodixVisual?.quieto(true);
   const acabou = new Promise((sim, nao) => {
-    eu.fim = () => { eu.w?.terminate(); try { localStorage.removeItem('lendo'); } catch { } clearInterval(eu.relogio); if (window.MelodixApp) MelodixApp.lendo(false); else aoTocar(false); sim(null); };
-    cancelar.onclick = () => { parar(); mostrar([Object.assign(el('div', 'vazio'), {innerHTML: '<b>Leitura cancelada</b>Escolha um arquivo para começar.'})], false); };
+    eu.fim = () => { eu.w?.terminate(); try { localStorage.removeItem('nucleo'); localStorage.removeItem('lendo'); } catch { } clearInterval(eu.relogio); if (window.MelodixApp) MelodixApp.lendo(false); else aoTocar(false); sim(null); };
+    let pediu = 0;       // um esbarrão não pode jogar fora minutos de leitura
+    cancelar.onclick = () => {
+      const faz = Date.now() - pediu;
+      if (faz < 500) return;
+      if (faz > 5000) { pediu = Date.now(); cancelar.textContent = 'Toque de novo para cancelar'; setTimeout(() => { cancelar.textContent = 'Cancelar'; }, 5000); return; }
+      parar(); mostrar([Object.assign(el('div', 'vazio'), {innerHTML: '<b>Leitura cancelada</b>Escolha um arquivo para começar.'})], false); };
     (async () => {
       if (!window.MelodixApp && !(await caches.open('melodix-leitor-1').then(c => c.keys()).catch(() => [])).length) {
         texto.textContent = 'Falta baixar o leitor de partitura'; barra.hidden = true;
@@ -323,24 +332,28 @@ async function lerPartitura(arquivos) {
       }
       if (window.MelodixApp) MelodixApp.lendo(true); else aoTocar(true);       // no app a leitura segue com a tela apagada
       eu.relogio = setInterval(() => { const s = Math.round((Date.now() - inicio) / 1000); nota.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${window.MelodixApp ? 'Pode sair desta tela: a leitura continua e o celular avisa no fim.' : 'Deixe esta tela aberta. Pode levar alguns minutos por página.'}`; }, 1000);
-      const novoLeitor = () => new Worker('leitor/leitor.js', {type: 'module'});
-      if (window.MelodixApp) eu.w = novoLeitor();       // já vai abrindo enquanto o PDF é desenhado
+      if (window.MelodixApp) { eu.w = adiantado || novoLeitor(); adiantado = null; }       // já vai abrindo enquanto o PDF é desenhado
       const prontos = [];
       for (const f of arquivos) prontos.push(/\.pdf$/i.test(f.name) ? await abrirPdf(f, (n, t) => { texto.textContent = `Abrindo o PDF: página ${n} de ${t}`; }) : {nome: f.name, bytes: new Uint8Array(await f.arrayBuffer())});
       if (leitura !== eu) return;
       // vários pedaços por vez; se a última leitura derrubou o app ou se faltar memória no meio, um pedaço por vez
-      let umSo = false; try { umSo = localStorage.lendo === '1'; localStorage.lendo = '1'; } catch { }
+      let refazendo = false, umSo = false; try { umSo = localStorage.lendo === '1'; localStorage.lendo = '1'; } catch { }
       const abrirLeitor = () => {
       eu.w ||= novoLeitor();
       eu.w.onerror = e => nao(new Error(e.message || 'worker'));
       eu.w.onmessage = ({data: m}) => {
-        if (m.falha && m.motivo !== 'rede' && !umSo) { console.error(m.falha); umSo = true; eu.w.terminate(); eu.w = null; texto.textContent = 'Preparando de novo, com menos memória'; barra.value = 0; return abrirLeitor(); }
+        if (m.nucleo) return MelodixApp.nucleo(m.nucleo, m.b64);
+        if (m.falha && m.motivo !== 'rede' && !refazendo) { console.error(m.falha); umSo = refazendo = true; eu.w.terminate(); eu.w = null; texto.textContent = 'Preparando de novo, com menos memória'; barra.value = 0; return abrirLeitor(); }
         if (m.baixando) { texto.textContent = `Baixando o leitor: ${Math.round(m.baixando / 1e6)} de ${Math.round(m.total / 1e6)} MB`; barra.value = m.baixando / m.total; }
         else if (m.texto) { texto.textContent = m.texto.replace('HOMR: ', 'Lendo a ').replace(' topo', ', parte de cima').replace(' base', ', parte de baixo'); barra.value = m.progresso; if (window.MelodixApp) MelodixApp.andamento(texto.textContent, Math.round(m.progresso * 100) || 0); }
         else if (m.fim) sim(m.fim);
         else if (m.falha) { console.error(m.falha); nao(new Motor.Aviso({memoria: 'Faltou memória neste aparelho para ler a partitura. Feche outros apps ou converta no Melodix do PC.', rede: 'A internet caiu enquanto baixava o leitor. Tente de novo: ele continua de onde parou.'}[m.motivo] || 'O leitor falhou nesta partitura. Tente um print com mais zoom.')); }
       };
-      eu.w.postMessage({arquivos: prontos, leve: (navigator.deviceMemory || 8) <= 4, umSo});
+      // vários núcleos pelo próprio Android; se isso derrubou o app duas vezes seguidas neste aparelho, volta ao caminho antigo
+      let quedas = 0; try { quedas = +localStorage.nucleo || 0; } catch { }
+      const nativo = !!window.MelodixApp?.nucleo && !refazendo && quedas < 2;
+      if (nativo) try { localStorage.nucleo = quedas + 1; } catch { }
+      eu.w.postMessage({arquivos: prontos, leve: (navigator.deviceMemory || 8) <= 4, umSo, nativo});
       };
       abrirLeitor();
     })().catch(nao);
@@ -357,6 +370,7 @@ async function lerPartitura(arquivos) {
 async function receber(f, varios = [f]) {
   try {
     if (varios.every(a => PARTITURA.test(a.name))) return await lerPartitura(varios);
+    dispensar();
     if (varios.length > 1) throw new Motor.Aviso('Só dá para juntar prints e PDFs. Escolha um MIDI por vez.');
     parar();
     if (f.size > 20e6) throw new Motor.Aviso('Esse arquivo é grande demais para ser um MIDI ou .ahk.');

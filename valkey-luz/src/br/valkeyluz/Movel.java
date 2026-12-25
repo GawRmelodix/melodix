@@ -201,6 +201,22 @@ final class Movel {
         return Math.abs(conta - g) > 2.2f ? PERDIDA : g;    // a barra diz uma oitava e as teclas outra: melhor não tocar errado
     }
 
+    /**
+     * O jogo às vezes joga por cima de tudo um véu azulado com neve, mais forte nas beiradas, por uns segundos: todas as cores
+     * mudam e o piano fica irreconhecível. Sem o véu, a volta inteira da tela nunca é azul-clara ao mesmo tempo.
+     */
+    static boolean veu(int[] px, int w, int h) {
+        int[] azuis = new int[4], todos = new int[4];
+        for (int lado = 0; lado < 4; lado++) for (int i = 5; i < 95; i++) {
+            int x = lado == 0 ? w / 250 : lado == 1 ? w - 1 - w / 250 : w * i / 100, y = lado == 2 ? h / 150 : lado == 3 ? h - 1 - h / 150 : h * i / 100;
+            int c = px[y * w + x], r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+            todos[lado]++;
+            if (b - r >= 18 && b >= g && g >= r && r >= 45) azuis[lado]++;
+        }
+        for (int lado = 0; lado < 4; lado++) if (azuis[lado] < todos[lado] * (lado == 2 ? .5f : .7f)) return false;      // em cima ficam os botões
+        return true;
+    }
+
     /** A Samsung às vezes empurra o jogo para baixo e para a direita: sobra preto em cima e à esquerda e o resto sai da tela. */
     static boolean deslocado(int[] px, int w, int h) {
         return pretos(px, w, h, false, false) > w / 50 && pretos(px, w, h, true, false) > h / 50

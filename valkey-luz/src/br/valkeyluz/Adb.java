@@ -82,7 +82,7 @@ final class Adb implements Closeable {
             fio.getOutputStream().write(quadro(STLS, 0x01000000, 0, new byte[0]));
             tls = new Tls(fio.getInputStream(), fio.getOutputStream(), id);
             int[] a = new int[3];
-            try { quadro(a); } catch (IOException x) { throw new NaoPareado(x); }
+            try { quadro(a); } catch (java.net.SocketTimeoutException demorou) { throw demorou; } catch (IOException x) { throw new NaoPareado(x); }
             if (a[0] != CNXN) throw new IOException("resposta inesperada");
         } catch (Exception e) { fio.close(); throw e; }
     }

@@ -15,6 +15,7 @@ import android.graphics.Outline;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -52,9 +53,16 @@ public final class Tocador extends Service {
     private String jogo, emFoco, tamanho;
     private int passo, cancelados, tentativas;
     private float[] desvio = new float[2];
+    private int escondidas;                     // teclas da música que não estão à vista: tocariam uma oitava ao lado
+    private boolean refez;                      // já recomeçou o ajuste do zero neste Tocar
+    private int esperas;                        // fotos perdidas porque o jogo estava com o véu de neve
+    private boolean conferiu;                   // antes de abrir de novo o painel das teclas, tira outra foto para ter certeza
     private int ajustes, aberturas, arrastes, tons;     // piano mobile: o que já foi feito para a música caber na tela
     private Vigia vigia;                        // como o piano estava quando a música começou
-    private boolean olhando;
+    private boolean olhando, religando;
+    private final java.util.TreeSet<Integer> presas = new java.util.TreeSet<>();       // teclas que o toque da pessoa interrompeu
+    private List<int[]> ultimo = new ArrayList<>();         // último gesto mandado e quando
+    private long mandou;
     private boolean acesas;
     private long encostou;                      // última vez que a pessoa encostou na tela durante a música
     private final BroadcastReceiver telaApagou = new BroadcastReceiver() {
@@ -90,12 +98,27 @@ public final class Tocador extends Service {
         super.onDestroy();
     }
     private void mudouFoco() {
-        if (!Ligacao.viva()) { interromper("Pausei: a ligação caiu. Aperte Tocar de novo."); return; }
+        if (!Ligacao.viva()) { interromper("Pausei: a ligação caiu"); religar(false); return; }
         String p = Ligacao.emFoco;
         if (p == null || porCima(p)) return;
         emFoco = p;
         // saiu do jogo: não pode continuar tocando na tela de outro app
         if (tocando && jogo != null && !jogo.equals(emFoco)) interromper("Pausei: você saiu do jogo");
+    }
+
+    /** Volta sozinho quando a depuração continua ligada; a Mao nova solta os dedos que a antiga deixou presos na tela. */
+    private void religar(boolean toca) {
+        if (barra == null || religando) return;
+        religando = true;
+        texto.setText("A ligação caiu. Religando sozinho, só um instante...");
+        Ativador.religar(this, ok -> {
+            religando = false;
+            Musica.anotar(this, ok ? "religou sozinho" : "nao religou sozinho");
+            if (barra == null || tocando || preparando) return;
+            if (!ok) texto.setText(Bloqueador.caiu(this, "A ligação caiu. Abra o valkey-luz e toque em Ativar."));
+            else if (toca) fio.postDelayed(this::tocar, 400);
+            else texto.setText("Pronto, religuei. Aperte Tocar para continuar.");
+        });
     }
 
     /** Janelas que aparecem por cima do jogo sem a pessoa sair dele: barra do sistema, teclado, Game Booster... */
@@ -183,8 +206,8 @@ public final class Tocador extends Service {
         texto.setLayoutParams(lt);
         botao.setMinWidth(dp(76));
         aoTocar(botao, () -> { if (tocando) pausar(); else tocar(); });
-        aoTocar(pare, () -> { parouEm = 0; parar("Do começo"); });
-        aoTocar(fechar, this::sair);
+        aoTocar(pare, () -> confirmar(pare, "Toque de novo em Parar para parar", () -> { parouEm = 0; parar("Do começo"); }));
+        aoTocar(fechar, () -> confirmar(fechar, "Toque de novo no X para fechar", this::sair));
         barra.setOnTouchListener((v, e) -> {        // só um toque da pessoa faz o app conferir o piano: fotografar a música toda pesaria
             if (e.getAction() == MotionEvent.ACTION_OUTSIDE && tocando && e.getDeviceId() > 0) pessoaEncostou();      // os toques do app vêm do aparelho 0
             return false;
@@ -233,10 +256,30 @@ public final class Tocador extends Service {
         v.setOnTouchListener((x, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
                 feito[0] = tocando;
-                if (feito[0]) acao.run();
+                if (feito[0]) {
+                    lembrar();
+                    acao.run();
+                    fio.postDelayed(() -> { if (!tocando && !preparando) sanar(() -> { }); }, 350);
+                }
             }
             return feito[0];
         });
+    }
+
+    /** Com a música tocando, o primeiro toque só avisa e ela continua: um esbarrão não perde o ponto da música. */
+    private View pediu;
+    private long pediuEm;
+    private boolean pedindo() { return pediu != null && SystemClock.uptimeMillis() - pediuEm < 4000; }
+    private void confirmar(View v, String aviso, Runnable acao) {
+        boolean mesmo = pedindo() && pediu == v;
+        if (tocando && !(mesmo && SystemClock.uptimeMillis() - pediuEm >= 300)) {      // dois toques colados contam como um
+            if (!mesmo) { pediu = v; pediuEm = SystemClock.uptimeMillis(); }
+            texto.setText(aviso);
+            pessoaEncostou();
+            return;
+        }
+        pediu = null;
+        acao.run();
     }
 
     private void acordada(boolean sim) {        // a tela não apaga enquanto toca
@@ -271,10 +314,10 @@ public final class Tocador extends Service {
 
     // ---------- achar o piano ----------
     private void tocar() {
-        if (plano == null || preparando) return;
+        if (plano == null || preparando || religando) return;
         if (!Ligacao.viva()) {
             texto.setText("Conectando...");
-            Ligacao.tentar(this, ok -> { if (ok) fio.postDelayed(this::tocar, 400); else if (barra != null) texto.setText("O celular reiniciou ou a ligação caiu. Abra o valkey-luz e toque em Ativar."); });
+            Ligacao.tentar(this, ok -> { if (ok) fio.postDelayed(this::tocar, 400); else religar(true); });
             return;
         }
         preparando = true;
@@ -282,7 +325,9 @@ public final class Tocador extends Service {
         vigia = null;
         acesas = false;
         desvio = new float[2];
-        voltou = chatFechado = voltando = false;
+        voltou = chatFechado = voltando = refez = conferiu = false;
+        esperas = 0;
+        escondidas = 0;
         final int g = ++geracao;
         texto.setText("Procurando o piano...");
         procurar(g);
@@ -297,27 +342,36 @@ public final class Tocador extends Service {
         }, 180 + Math.min(tentativas, 2) * 250);
     }
 
-    /** Celular lento pode demorar a desenhar o piano ou a esconder a barra: tenta três vezes antes de desistir.
+    /** Celular lento pode demorar a desenhar o piano ou a esconder a barra: tenta cinco vezes antes de desistir.
      *  Logo depois de tocar as teclas ficam verdes uns 4 segundos e não dá para reconhecer o teclado: aí espera apagarem. */
     private void achou(int g, Teclado t, String detalhe) {
         if (g != geracao) return;
-        if (t == null && ++tentativas < (acesas ? 8 : 3)) { fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 400); return; }
+        if (t == null && ++tentativas < (acesas ? 8 : 5)) { fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 400); return; }
         Musica.anotar(this, (t != null ? "achou o piano" : "nao achou o piano") + ", tentativa " + (tentativas + 1) + ", " + detalhe);
         teclado = t;
         pronto(g);
     }
 
     private void fotografar(int g) {
+        final boolean[] veio = {false};
+        fio.postDelayed(() -> {         // sem isso, uma foto que nunca chega deixaria a barra escondida para sempre
+            if (veio[0]) return;
+            veio[0] = true;
+            achou(g, null, "a foto nao chegou");
+        }, 12000);
         Ligacao.foto(b -> {
+                if (veio[0]) return;
+                veio[0] = true;
                 new Thread(() -> {
                     Teclado t = null;
                     Movel.Passo passo = null;
                     String como = "sem imagem";
-                    boolean fora = false, verdes = false;
+                    boolean fora = false, verdes = false, neve = false;
                     float[] chat = null;
                     if (b != null) try {
                         como = b.w + "x" + b.h;
                         int[] px = b.px;
+                        neve = Movel.veu(px, b.w, b.h);
                         verdes = Teclado.acesas(px);
                         fora = Movel.deslocado(px, b.w, b.h);
                         int[] a = plano.alcance();
@@ -333,14 +387,37 @@ public final class Tocador extends Service {
                     final Teclado achado = t;
                     final String detalhe = como;
                     final Movel.Passo falta = passo;
-                    final boolean cortado = fora, verde = verdes;
+                    final boolean cortado = fora, verde = verdes, nevando = neve;
                     final float[] icone = chat;
                     fio.post(() -> {
                         if (g != geracao) return;
+                        if (nevando && ++esperas <= 40) {       // dura uns segundos: mexer agora seria mexer às cegas
+                            if (barra == null) return;
+                            barra.setVisibility(View.VISIBLE);
+                            texto.setText("Esperando a neve do jogo passar...");
+                            fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 900);
+                            return;
+                        }
                         acesas = verde;
+                        if (falta != null && falta.abriu && aberturas > 0 && !conferiu) {       // o véu pode estar começando ou acabando
+                            conferiu = true;
+                            fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 1500);
+                            return;
+                        }
                         if (cortado && !voltou) { voltarAoJogo(g); return; }
                         if (icone != null) { chatFechado = true; ajeitar(g, new float[][]{{icone[0], icone[1], icone[0], icone[1], 60}}, 0); return; }
-                        if (falta == null || falta.toques == null || ++ajustes > 12) { vigia = falta == null ? null : falta.vigia; achou(g, achado, detalhe); return; }
+                        if (falta == null || falta.toques == null || ++ajustes > 12) { vigia = falta == null ? null : falta.vigia; escondidas = falta == null ? 0 : falta.faltam;
+                            if (escondidas > MUITAS && !refez) {        // um toque do ajuste pode ter se perdido: recomeça do zero uma vez
+                                Musica.anotar(this, "refez o ajuste, " + detalhe);
+                                refez = true;
+                                ajustes = aberturas = arrastes = tons = 0;
+                                desvio = new float[2];
+                                procurar(g);
+                                return;
+                            }
+                            achou(g, achado, detalhe);
+                            return;
+                        }
                         if (falta.abriu) aberturas++;
                         if (falta.deslizou) arrastes++;
                         if (falta.tom) tons++;
@@ -382,9 +459,26 @@ public final class Tocador extends Service {
         float[] t = toques[i];
         List<float[]> dedo = new ArrayList<>();
         dedo.add(new float[]{Math.max(0, t[0]), Math.max(0, t[1]), Math.max(0, t[2]), Math.max(0, t[3]), 0, t[4]});
-        boolean foi = Ligacao.gesto(dedo, null);
+        final long pausa = t.length > 5 ? (long) t[5] : t[4] > 500 ? 1000 : 400;      // o jogo demora a aplicar a largura
+        final boolean[] respondeu = {false};
+        boolean foi = Ligacao.gesto(dedo, ok -> {
+            if (respondeu[0] || g != geracao) return;
+            respondeu[0] = true;
+            if (!ok && Ligacao.viva()) {
+                String e = Ligacao.erroDoToque(), aviso = semToque(e);
+                Musica.anotar(this, "ajuste recusado: " + e);
+                if (aviso != null) { parar(aviso); return; }
+            }
+            fio.postDelayed(() -> ajeitar(g, toques, i + 1), pausa);
+        });
         if (!foi) { achou(g, null, "ajuste recusado"); return; }
-        fio.postDelayed(() -> ajeitar(g, toques, i + 1), (long) t[4] + (t.length > 5 ? (long) t[5] : t[4] > 500 ? 1000 : 400));      // o jogo demora a aplicar a largura
+        fio.postDelayed(() -> { if (!respondeu[0]) { respondeu[0] = true; ajeitar(g, toques, i + 1); } }, (long) t[4] + pausa + 8000);
+    }
+
+    /** O que a pessoa precisa fazer quando o Android não aceita toque nenhum; null: foi só um toque interrompido. */
+    private static String semToque(String e) {
+        return e.contains("INJECT_EVENTS") ? "Falta ligar \"Depuração USB (Configurações de segurança)\" nas Opções do desenvolvedor."
+                : e.contains(Mao.RECUSOU) ? "O celular não está aceitando os toques. Reinicie o celular, abra o valkey-luz e toque em Ativar." : null;
     }
 
     private void pronto(int g) {
@@ -393,7 +487,12 @@ public final class Tocador extends Service {
         barra.setVisibility(View.VISIBLE);
         caber();
         if (teclado == null) {
-            texto.setText(!Ligacao.viva() ? "A ligação caiu. Aperte Tocar de novo." : "Não achei o piano. Sente nele, feche o que estiver na frente das teclas e aperte Tocar.");
+            texto.setText(!Ligacao.viva() ? Bloqueador.caiu(this, "A ligação caiu. Aperte Tocar de novo.") : "Não achei o piano. Sente nele, feche o que estiver na frente das teclas e aperte Tocar.");
+            return;
+        }
+        if (escondidas > MUITAS) {           // poucas quase não se notam; muitas estragam a música inteira
+            Musica.anotar(this, "nao tocou: " + escondidas + " teclas escondidas");
+            texto.setText(escondidas + " teclas da música estão escondidas. Feche o chat e o que estiver na frente do piano, levante, sente de novo e aperte Tocar.");
             return;
         }
         jogo = emFoco;
@@ -405,9 +504,11 @@ public final class Tocador extends Service {
         acordada(true);
         plano.irPara(parouEm);
         zero = SystemClock.uptimeMillis() + 900 - parouEm;
-        fio.postDelayed(() -> seguir(g), 300);
+        fio.postDelayed(() -> sanar(() -> seguir(g)), 300);
         relogio(g);
     }
+
+    private static final int MUITAS = 4;
 
     private String chave() {
         Point p = new Point();
@@ -421,7 +522,8 @@ public final class Tocador extends Service {
     private void relogio(int g) {
         if (g != geracao || !tocando) return;
         long t = Math.max(0, agora()) / 1000, f = plano.duracao() / 1000;
-        if (agora() > 0) texto.setText(String.format("%s\n%d:%02d / %d:%02d", titulo, t / 60, t % 60, f / 60, f % 60));
+        boolean mudo = getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC) == 0;      // tocava certo e a pessoa não ouvia nada
+        if (agora() > 0 && !pedindo()) texto.setText(String.format("%s\n%d:%02d / %d:%02d", mudo ? "Volume no zero: aumente o som do celular" : titulo, t / 60, t % 60, f / 60, f % 60));
         fio.postDelayed(() -> relogio(g), 1000);
     }
 
@@ -433,7 +535,10 @@ public final class Tocador extends Service {
         if (plano.proxima() - t > 60) { fio.postDelayed(() -> seguir(g), Math.min(200, plano.proxima() - t - 40)); return; }
         List<float[]> dedos = new ArrayList<>();
         int dura = 0;
+        ultimo = new ArrayList<>();
+        mandou = SystemClock.uptimeMillis();
         for (int[] x : plano.gesto(t)) {
+            ultimo.add(x);
             dura = Math.max(dura, x[2]);
             float px = teclado.x[x[0]], py = teclado.y[x[0]];
             dedos.add(new float[]{px, py, px, py, x[1], x[2]});
@@ -448,15 +553,15 @@ public final class Tocador extends Service {
             plano.mediu(SystemClock.uptimeMillis() - acaba);
             seguir(g);
         });
-        if (!foi) { interromper("Pausei: a ligação caiu. Aperte Tocar de novo."); return; }
+        if (!foi) { interromper("Pausei: a ligação caiu"); religar(false); return; }
         fio.postDelayed(() -> { if (n == passo) cancelado(g); }, dura + 2000L);     // a mão esqueceu de responder
     }
 
     /** O Android não deixou a mão encostar na tela: insistir não adianta, então diz o que fazer. */
     private void recusado(int g) {
-        String e = String.valueOf(Ligacao.ultimoErro);
+        String e = Ligacao.erroDoToque(), aviso = semToque(e);
         Musica.anotar(this, "toque recusado: " + e);
-        if (e.contains("INJECT_EVENTS")) interromper("Falta ligar \"Depuração USB (Configurações de segurança)\" nas Opções do desenvolvedor.");
+        if (aviso != null) interromper(aviso);
         else cancelado(g);
     }
 
@@ -465,11 +570,31 @@ public final class Tocador extends Service {
         encostou = SystemClock.uptimeMillis();
         if (tocando && outra) {         // o dedo da pessoa interrompe o gesto do app: recomeça das próximas notas
             passo++;
+            lembrar();
             Ligacao.soltar();
-            final int g = geracao;
-            fio.postDelayed(() -> { if (g == geracao && tocando) { plano.irPara(agora() - 60); seguir(g); } }, 250);
+            final int g = geracao, n = passo;
+            fio.postDelayed(() -> { if (g == geracao && tocando && n == passo) sanar(() -> { if (g == geracao && tocando && n == passo) { plano.irPara(agora() - 60); seguir(g); } }); }, 250);
         }
         if (!olhando) conferir(geracao, 1);
+    }
+
+    /** Quando a pessoa encosta, o Android cancela os dedos do app, e no piano mobile a tecla cancelada fica presa até ser tocada de novo. */
+    private void lembrar() {
+        long t = SystemClock.uptimeMillis() - mandou;
+        for (int[] x : ultimo) if (x[1] <= t && t < x[2] + 60) presas.add(x[0]);
+        ultimo = new ArrayList<>();
+    }
+
+    /** Um toque curto nas teclas presas solta todas; depois segue. */
+    private void sanar(Runnable depois) {
+        List<float[]> d = new ArrayList<>();
+        if (teclado != null && jogo != null && jogo.equals(emFoco))
+            for (int a : presas) if (d.size() < Plano.DEDOS) d.add(new float[]{teclado.x[a], teclado.y[a], teclado.x[a], teclado.y[a], 0, 60});
+        if (!d.isEmpty()) presas.clear();
+        final boolean[] foi = {false};
+        Runnable um = () -> { if (!foi[0]) { foi[0] = true; depois.run(); } };
+        if (d.isEmpty() || !Ligacao.gesto(d, ok -> um.run())) um.run();
+        else fio.postDelayed(um, 600);
     }
 
     /** A pessoa encostou na tela no meio da música: espera ela soltar e vê se o piano continua como estava. */
@@ -489,10 +614,11 @@ public final class Tocador extends Service {
         final int[] tapado = {o[0], o[1], o[0] + barra.getWidth(), o[1] + barra.getHeight()};
         final Vigia v = vigia;
         Ligacao.foto(f -> new Thread(() -> {
-            final boolean mudou = f != null && v.mudou(f.px, f.w, f.h, tapado);
+            final boolean neve = f != null && Movel.veu(f.px, f.w, f.h), mudou = f != null && !neve && v.mudou(f.px, f.w, f.h, tapado);
             fio.post(() -> {
                 olhando = false;
                 if (g != geracao || !tocando) return;
+                if (neve) { conferir(g, vez); return; }
                 if (f == null) { if (vez < 4) conferir(g, vez + 1); return; }
                 if (!mudou) return;
                 if (vez < 2) { conferir(g, vez + 1); return; }      // um aviso do celular pode ter passado na frente: confirma

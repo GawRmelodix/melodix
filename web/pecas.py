@@ -11,12 +11,13 @@ PECAS = RAIZ.parent.parent / "ferramentas-web"
 SEM = ("inference_engine/pytorch/networks", "inference_engine/tensorrt", "inference_engine/openvino", "inference_engine/paddle",
        "inference_engine/mnn", "mido/scripts", "__pycache__")
 
-CREDITOS = """O leitor de partitura do Melodix usa estes programas livres, sem alterações no código deles:
+CREDITOS = """O leitor de partitura do Melodix usa estes programas livres, sem alterações no código deles
+(o modelo que lê as notas, do HOMR, foi só reorganizado para não copiar memória à toa: web/compilar/decodificador.py):
 
 HOMR 1.0.0            AGPL-3.0           https://github.com/liebharc/homr
 RapidOCR 3.10.1       Apache-2.0         https://github.com/RapidAI/RapidOCR
 Pyodide 314.0.8       MPL-2.0            https://github.com/pyodide/pyodide
-ONNX Runtime 1.31.1   MIT                https://github.com/microsoft/onnxruntime
+ONNX Runtime 1.31.1   MIT                https://github.com/microsoft/onnxruntime (no Android também o 1.32.0)
 PDF.js                Apache-2.0         https://github.com/mozilla/pdf.js
 OpenCV, NumPy, Pillow, Mido, OmegaConf, PyYAML, tqdm, colorlog, packaging, typing_extensions
 As licenças dos pacotes Python estão dentro do leitor.zip.
@@ -48,17 +49,34 @@ def _codigo(destino):
             por(RAIZ / f"web/leitor/{f}.py", f"{f}.py")
 
 
+def _conferir_pyc(arquivo):
+    """O pyc.zip tem que ter saído destas mesmas bibliotecas: o Python do app não confere mais."""
+    import _imp
+    with zipfile.ZipFile(arquivo) as z:
+        for nome in z.namelist():
+            if nome.startswith("app/"):
+                fonte = PACOTES / nome[4:].replace("__pycache__/", "").replace(".cpython-314.pyc", ".py")
+                dado = z.read(nome)
+                if dado[8:16] != _imp.source_hash(int.from_bytes(dado[:4], "little"), fonte.read_bytes()):
+                    raise SystemExit(f"{fonte.name} mudou: gere o pyc.zip de novo (web/compilar)")
+
+
 def montar(destino):
     import onnxruntime
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     modelos = sorted([*(PACOTES / "homr").rglob("*.onnx"), *(PACOTES / "rapidocr/models").glob("*.onnx")], key=lambda f: f.stat().st_size)
+    nossos = sorted((PECAS / "modelos").glob("*.onnx"))       # o decodificador do HOMR sem a cópia a cada nota (web/compilar/decodificador.py)
+    if len(nossos) != 2 or not {f.name for f in nossos} & {f.name for f in modelos}:
+        raise SystemExit("o decodificador do HOMR mudou: rode web/compilar/decodificador.py de novo")
+    modelos = [f for f in modelos if f.name not in {n.name for n in nossos}] + nossos
     for f in [RAIZ / "web/leitor/leitor.js", RAIZ / "web/leitor/modelos.js", *modelos, *(f for f in PECAS.rglob("*") if f.is_file())]:
         alvo = destino / ("LICENSE-pdfjs" if f.name == "LICENSE" else f.name)
         if not alvo.exists() or alvo.stat().st_size != f.stat().st_size or alvo.stat().st_mtime < f.stat().st_mtime:
             shutil.copy2(f, alvo)
     (destino / "CREDITOS.txt").write_text(CREDITOS, encoding="utf-8", newline="\n")
     _codigo(destino / "leitor.zip")
+    _conferir_pyc(destino / "pyc.zip")
     dados = {}
     for f in modelos:
         if f.parent.name == "models":

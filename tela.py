@@ -8,6 +8,7 @@ from pathlib import Path
 
 import gradio as gr
 
+import personalizar
 import piano
 import registro
 import visual
@@ -127,14 +128,14 @@ def ordem(files):
 
 
 with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete_cache=(3600, 86400)) as demo:
-    gr.HTML(visual.TOPO.format(versao=VERSAO), padding=False)
+    gr.HTML(visual.topo(VERSAO), padding=False)
     with gr.Column(elem_id="tela-principal"):
         tipos = [".png", ".jpg", ".jpeg", ".pdf"]
         with gr.Row(equal_height=False):
-            with gr.Column(scale=1, min_width=340, elem_classes="painel"):
+            with gr.Column(scale=1, min_width=340, elem_classes="painel", elem_id="partitura"):
                 gr.HTML("<h2>Partitura</h2>", padding=False)
                 files = gr.File(label="Prints ou PDF, na ordem da música", file_count="multiple", file_types=tipos,
-                                type="filepath", allow_reordering=True, height=190)
+                                type="filepath", allow_reordering=True, height=190, elem_id="entrada")
                 fila = gr.HTML(visible=False, padding=False)
                 mais = gr.UploadButton("Adicionar mais páginas", file_count="multiple", file_types=tipos, type="filepath",
                                        size="sm")
@@ -150,7 +151,7 @@ with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete
                 btn = gr.Button("Converter", variant="primary", elem_id="converter")
                 midi = gr.UploadButton("Converter um arquivo MIDI", file_count="single", file_types=[".mid", ".midi"],
                                        type="filepath", elem_id="midi")
-            with gr.Column(scale=1, min_width=340, elem_classes="painel"):
+            with gr.Column(scale=1, min_width=340, elem_classes="painel", elem_id="resultado-painel"):
                 gr.HTML("<h2>Resultado</h2>", padding=False)
                 estado = gr.HTML(visual.CONVERTENDO, visible=False, padding=False)
                 info = gr.HTML(visual.VAZIO, elem_id="resultado", padding=False)
@@ -210,4 +211,4 @@ def servir(jan):
         print(f"Aviso: não consegui criar {SAIDA}: {e}")
     demo.queue().launch(server_name="127.0.0.1", server_port=jan.porta, inbrowser=False, quiet=True,
                         prevent_thread_lock=True, allowed_paths=[str(SAIDA)], theme=visual.tema(), css=visual.CSS + piano.CSS,
-                        head=piano.HEAD)
+                        head=piano.HEAD + personalizar.HEAD, app_kwargs={"routes": personalizar.ROTAS})

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.melodix.mobile">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-    <!-- nenhuma permissão, nem internet, de propósito -->
+    <!-- sem internet, de propósito. Estas são só para continuar lendo a partitura com a tela apagada e avisar no fim -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <queries><package android:name="br.valkeyluz"/></queries>
-    <application android:label="Melodix" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@style/Tema">
+    <application android:label="Melodix Mobile" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@style/Tema">
         <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
             <intent-filter>
@@ -16,6 +20,7 @@
                 <data android:scheme="content" android:mimeType="audio/midi"/>
                 <data android:scheme="content" android:mimeType="audio/mid"/>
                 <data android:scheme="content" android:mimeType="audio/x-midi"/>
+                <data android:scheme="content" android:mimeType="application/pdf"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -23,8 +28,11 @@
                 <data android:mimeType="audio/midi"/>
                 <data android:mimeType="audio/mid"/>
                 <data android:mimeType="audio/x-midi"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="image/*"/>
             </intent-filter>
         </activity>
+        <service android:name=".Leitura" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="true"/>
         <provider android:name=".Entrega" android:authorities="br.melodix.mobile.entrega" android:exported="false" android:grantUriPermissions="true"/>
     </application>
 </manifest>

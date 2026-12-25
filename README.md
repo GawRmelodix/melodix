@@ -9,10 +9,21 @@ Os downloads ficam na página de [*Releases*](https://github.com/GawRmelodix/mel
 | Para | Baixe | O que faz |
 | --- | --- | --- |
 | Computador com Windows | `Melodix.zip` | Converte print, PDF e MIDI e toca no jogo |
-| Celular | [Abra o site](https://gawrmelodix.github.io/melodix/) e toque em **Instalar** | Converte MIDI em `.ahk` e toca a prévia. Não precisa de APK e funciona sem internet depois de instalado |
-| Celular Android | `valkey-luz-….apk` | Toca no piano do jogo pelo celular. Precisa da permissão de Acessibilidade |
+| Celular Android | `melodix-mobile-….apk` | Lê PDF, print e MIDI no próprio celular e gera o `.mid`. Continua lendo com a tela apagada, e só pede permissão para avisar no fim. Não usa a internet |
+| Celular Android | `valkey-luz-….apk` | Toca o `.mid` no piano do jogo pelo celular. Está em teste e precisa da permissão de Acessibilidade |
 
-Se o botão **Instalar** não aparecer, use o menu do Chrome e escolha *Adicionar à tela inicial*. O valkey-luz está em teste e funciona do Android 8 para cima. O Android pode bloquear a instalação dele, porque não vem da Play Store e usa Acessibilidade: não desligue a proteção do celular. Alguns jogos proíbem tocar automático, então confira as regras.
+## Usar no celular
+
+1. Na página de *Releases*, baixe o `melodix-mobile-….apk` e toque em **Instalar**. Se o celular pedir, permita que o navegador ou o gerenciador de arquivos instale apps.
+2. Se o Google Play Protect disser *A verificação do app é recomendada*, toque em **Verificar app**. Quando aparecer *Este app parece seguro*, toque em **Instalar**.
+3. Abra o Melodix Mobile, leia o aviso do começo e escolha o MIDI, o PDF ou os prints.
+4. Toque em **Tocar no piano** para ouvir, ou em **Salvar .mid** para guardar a música.
+
+Funciona do Android 8 para cima, com o *Android System WebView* atualizado. Ler uma página de PDF ou print leva alguns minutos e usa bastante memória: em celular fraco, prefira MIDI ou converta no computador.
+
+Para tocar no jogo do celular existe o valkey-luz, que ainda está em teste. O Android pode bloquear a instalação dele, porque não vem da Play Store e usa Acessibilidade. Alguns jogos proíbem tocar automático, então confira as regras.
+
+Se o Play Protect bloquear um dos apps, não o desligue: abra uma *Issue* neste repositório com o texto do aviso e o modelo do celular.
 
 ## Usar o programa pronto (Windows)
 
@@ -32,9 +43,17 @@ O AutoHotkey já vem junto. O script gerado pede permissão de administrador, po
 
 O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. As músicas convertidas ficam em `arquivos\saida`; o botão **Abrir pasta** leva até lá.
 
+## Achar a música
+
+Ao abrir, o Melodix explica onde conseguir a música: um MIDI no Online Sequencer, uma partitura no MuseScore ou a escrita automática do Songscription. Depois do **Já entendi**, a explicação fica na aba **Achar partituras**. Esses sites não têm ligação com o Melodix, e alguns cobram para baixar.
+
+## Personalização
+
+A aba **Personalização** troca as cores, o efeito de fundo e as imagens de cada parte, com foto ou GIF. O texto se ajusta para continuar legível, e tudo é salvo sozinho no seu aparelho. **Voltar ao padrão** desfaz as mudanças.
+
 ## Converter um MIDI
 
-Clique em **Converter um arquivo MIDI** e escolha um `.mid`. Não usa a leitura de partitura, então fica pronto em segundos e toca na velocidade do arquivo. Se o MIDI tiver outros instrumentos, só a parte do piano é usada.
+Clique em **Converter um arquivo MIDI** e escolha um `.mid`, ou solte o arquivo em qualquer lugar da janela. Não usa a leitura de partitura, então fica pronto em segundos e toca na velocidade do arquivo. Se o MIDI tiver outros instrumentos, só a parte do piano é usada.
 
 ## Ver no piano
 
@@ -69,4 +88,4 @@ A leitura óptica pode errar notas ou ritmo, principalmente em prints ruins. Ou�
 
 ## Licença
 
-[AGPL-3.0](LICENSE). O Melodix usa o [HOMR](https://github.com/liebharc/homr) e o [PyMuPDF](https://github.com/pymupdf/PyMuPDF), ambos disponíveis sob a AGPL-3.0. Os modelos do HOMR incluídos no `Melodix.zip` têm licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+[AGPL-3.0](LICENSE). O Melodix usa o [HOMR](https://github.com/liebharc/homr) e o [PyMuPDF](https://github.com/pymupdf/PyMuPDF), ambos disponíveis sob a AGPL-3.0. Os modelos do HOMR incluídos no `Melodix.zip` e no Melodix Mobile têm licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). As imagens do visual padrão (`tema/padrao/fundo` e `tema/padrao/entrada`) pertencem aos seus autores e não fazem parte da licença do código. Se uma delas é sua e você quer que saia, abra uma *Issue*.

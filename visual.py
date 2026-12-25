@@ -1,12 +1,16 @@
 """Aparência do Melodix: tema, CSS e os trechos de HTML da tela."""
+import base64
+import io
 from html import escape
 
 import gradio as gr
+from PIL import Image
+
+from versao import BASE
 
 CSS = """
 :root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff}
-html{color-scheme:dark;background:var(--fundo)}
-body,gradio-app,.gradio-container{background:var(--fundo)!important;color:var(--texto)}
+body,gradio-app,.gradio-container{color:var(--texto)}
 .gradio-container{width:100%!important;max-width:1120px!important;margin:0 auto!important;padding:0!important}
 .gradio-container main{max-width:none!important;padding:0 8px!important}
 .painel .html-container{padding:0!important}
@@ -16,7 +20,7 @@ footer{display:none!important}
 #topo h1{margin:0;font-size:25px;line-height:1.15;font-weight:650;color:var(--texto)}
 #topo p{margin:2px 0 0;color:var(--suave);font-size:14px}
 #topo .versao{margin-left:auto;color:var(--suave);font-size:13px}
-.painel{gap:14px!important;background:var(--painel)!important;border:1px solid var(--linha)!important;border-radius:14px!important;padding:18px!important}
+.painel{gap:14px!important;border-radius:14px!important;padding:18px!important}
 .painel h2{margin:0;font-size:16px;font-weight:600;color:var(--texto)}
 #converter{min-height:50px;font-size:16px;font-weight:650}
 #resultado{min-height:230px}
@@ -48,11 +52,20 @@ padding:1px 7px;color:var(--texto);font:600 12px "Segoe UI",sans-serif}
 button:focus-visible,input:focus-visible{outline:2px solid var(--azul)!important;outline-offset:2px}
 """
 
-TOPO = """<div id="topo">
-<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/>
-<path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/>
-<path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
-<div><h1>Melodix</h1><p>Da partitura para o piano do jogo</p></div><span class="versao">v{versao}</span></div>"""
+TOPO = """<div id="topo"><img src="data:image/webp;base64,{logo}" alt="">
+<div><h1>Melodix</h1><p>Sua música, do seu jeito</p></div>
+<nav id="abas" aria-label="Partes do Melodix"><button type="button" data-aba="converter" aria-pressed="true">Converter</button>
+<button type="button" data-aba="personalizar" aria-pressed="false">Personalização</button>
+<button type="button" data-aba="ajuda">Achar partituras</button></nav><span class="versao">v{versao}</span></div>"""
+
+
+def topo(versao):
+    logo = Image.open(BASE / "tema" / "logo.webp")
+    logo.thumbnail((128, 128))
+    dados = io.BytesIO()
+    logo.save(dados, "WEBP", quality=90)
+    return TOPO.format(versao=versao, logo=base64.b64encode(dados.getvalue()).decode())
+
 
 VAZIO = """<div class="vazio"><b>Nenhuma música convertida ainda</b>
 <span>Adicione a partitura e clique em Converter, ou escolha um MIDI.</span></div>"""
@@ -67,17 +80,17 @@ TECLAS = """<div class="teclas"><span><kbd>F1</kbd> tocar</span><span><kbd>F2</k
 def tema():
     t = gr.themes.Base(primary_hue="sky", neutral_hue="slate", radius_size="lg",
                        font=["Segoe UI", "system-ui", "sans-serif"], font_mono=["Consolas", "monospace"])
-    cores = {"body_background_fill": "#1a1130", "body_text_color": "#f6f2ff", "body_text_color_subdued": "#c3b8e0",
-             "background_fill_primary": "#271a47", "background_fill_secondary": "#271a47",
-             "block_background_fill": "#271a47", "block_border_color": "#523d86", "border_color_primary": "#523d86",
-             "block_label_background_fill": "#271a47", "block_label_text_color": "#c3b8e0",
-             "block_title_text_color": "#f6f2ff", "input_background_fill": "#35255e", "input_border_color": "#523d86",
-             "input_placeholder_color": "#a698cb", "link_text_color": "#a8dcff",
-             "table_odd_background_fill": "#35255e", "table_even_background_fill": "#35255e",
-             "button_primary_background_fill": "#7a48f0", "button_primary_background_fill_hover": "#8a5cf6",
-             "button_primary_text_color": "#ffffff",
-             "button_secondary_background_fill": "#3d2b6b", "button_secondary_background_fill_hover": "#4c3784",
-             "button_secondary_text_color": "#f6f2ff"}
+    cores = {"body_background_fill": "var(--fundo)", "body_text_color": "var(--texto)", "body_text_color_subdued": "var(--suave)",
+             "background_fill_primary": "var(--painel)", "background_fill_secondary": "var(--painel)",
+             "block_background_fill": "var(--painel)", "block_border_color": "var(--linha)", "border_color_primary": "var(--linha)",
+             "block_label_background_fill": "var(--painel)", "block_label_text_color": "var(--suave)",
+             "block_title_text_color": "var(--texto)", "input_background_fill": "var(--campo)", "input_border_color": "var(--linha)",
+             "input_placeholder_color": "var(--suave)", "link_text_color": "var(--azul)",
+             "table_odd_background_fill": "var(--campo)", "table_even_background_fill": "var(--campo)",
+             "button_primary_background_fill": "var(--botao)", "button_primary_background_fill_hover": "var(--botao-forte)",
+             "button_primary_text_color": "var(--texto-botao)",
+             "button_secondary_background_fill": "var(--botao2)", "button_secondary_background_fill_hover": "var(--botao2-forte)",
+             "button_secondary_text_color": "var(--texto)"}
     return t.set(**cores, **{f"{nome}_dark": cor for nome, cor in cores.items()})
 
 

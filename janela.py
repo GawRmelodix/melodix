@@ -1,5 +1,6 @@
 """Janela do Melodix: pertence ao próprio programa (WebView2, que já vem no Windows 11 e no 10 atualizado).
 Se ela não puder abrir, usa o Edge ou o Chrome em modo aplicativo."""
+import base64
 import os
 import shutil
 import socket
@@ -12,6 +13,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import personalizar
 import registro
 from versao import BASE
 
@@ -21,14 +23,12 @@ PORTA_ARQ = DADOS / "porta.txt"
 CARREGANDO = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Melodix</title>
 <style>
 body{margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;
-background:#1a1130;color:#f6f2ff;font:16px "Segoe UI",sans-serif}
-h1{margin:0;font-size:30px;font-weight:650}p{margin:0;color:#c3b8e0}
-.t{display:flex;gap:4px}.t i{width:14px;height:52px;border-radius:0 0 4px 4px;background:#f6f2ff;animation:a 1.2s infinite}
-.t i:nth-child(2){animation-delay:.12s}.t i:nth-child(3){animation-delay:.24s}
-.t i:nth-child(4){animation-delay:.36s}.t i:nth-child(5){animation-delay:.48s}
-@keyframes a{0%,60%,100%{background:#f6f2ff}25%{background:#a8dcff}}
-@media(prefers-reduced-motion:reduce){.t i{animation:none}}
-</style><div class="t"><i></i><i></i><i></i><i></i><i></i></div><h1>Melodix</h1><p id="m">Abrindo...</p>
+background:var(--fundo);color:var(--texto);font:16px "Segoe UI",sans-serif}
+h1{margin:0;font-size:30px;font-weight:650}p{margin:0}
+img{width:144px;height:144px;border-radius:32px;animation:a 1.8s ease-in-out infinite}
+@keyframes a{0%,100%{transform:scale(.96);box-shadow:0 0 0 0 transparent}50%{transform:scale(1);box-shadow:0 0 44px -6px var(--azul)}}
+@media(prefers-reduced-motion:reduce){img{animation:none}}
+</style><img src="data:image/webp;base64,LOGO" alt=""><h1>Melodix</h1><p id="m">Abrindo...</p>
 <script>
 const inicio=Date.now();
 setInterval(async()=>{
@@ -136,7 +136,13 @@ def encerrar():
 class _Carregando(BaseHTTPRequestHandler):
     def do_GET(self):
         inicio = self.path.split("?")[0] == "/"
-        corpo = CARREGANDO.encode("utf-8") if inicio else b""
+        corpo = b""
+        if inicio:
+            logo = (personalizar.TEMA / "logo-abrir.webp").read_bytes()
+            pagina = CARREGANDO.replace("LOGO", base64.b64encode(logo).decode())
+            for nome, reserva in (("fundo", "#0b1a33"), ("texto", "#f3f9ff"), ("azul", "#8fe6ff")):
+                pagina = pagina.replace(f"var(--{nome})", personalizar.cor(nome, reserva))
+            corpo = pagina.encode("utf-8")
         self.send_response(200 if inicio else 500 if self.server.falhou else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corpo)))
@@ -189,7 +195,7 @@ class Janela:
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True
         janela = webview.create_window("Melodix", self.url, width=1160, height=840, min_size=(420, 560),
-                                       background_color="#1a1130", text_select=True)
+                                       background_color=personalizar.cor("fundo", "#0b1a33"), text_select=True)
         carregou = threading.Event()
         janela.events.loaded += lambda: carregou.set()
         webview.start(gui="edgechromium", storage_path=str(DADOS / "tela"), icon=str(BASE / "melodix.ico"))

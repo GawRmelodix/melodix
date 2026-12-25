@@ -4,26 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Melodix</title>
-<meta name="description" content="Transforma MIDI em script .ahk e toca a prévia no piano.">
-<meta name="theme-color" content="#1a1130">
+<meta name="description" content="Transforma PDF, print ou MIDI em música para tocar no piano do jogo.">
+<meta name="theme-color" content="#0b1a33">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-192.png">
 <style>
-:root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff;color-scheme:dark}
+:root{--fundo:#0b1a33;--painel:#12294d;--campo:#2a3d5f;--linha:#3f8fe0;--texto:#f3f9ff;--suave:#dde4ed;--azul:#8fe6ff;--botao:#1a7ef0;--botao-forte:#3d92f3;--botao2:#154684;--botao2-forte:#1657a4;--texto-botao:#fff;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.45 "Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 main,header{max-width:1120px;margin:0 auto;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
-header svg{width:40px;height:40px;flex:none}
 h1{margin:0;font-size:22px;line-height:1.15}header p{margin:2px 0 0;color:var(--suave);font-size:14px}
 h2{margin:0;font-size:17px;font-weight:600}
 .painel{background:var(--painel);border:1px solid var(--linha);border-radius:14px;padding:16px;margin-bottom:16px}
 #tela-principal{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 .painel>*+*{margin-top:14px}
 .botao{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 16px;border:0;border-radius:10px;
-background:#3d2b6b;color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
-.botao.forte{background:#7a48f0}.botao:hover{filter:brightness(1.12)}
+background:var(--botao2);color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
+.botao.forte{background:var(--botao);color:var(--texto-botao)}@media(hover:hover){.botao:hover{filter:brightness(1.12)}}
 [hidden]{display:none!important}
 .botao[disabled]{opacity:.45;cursor:default;filter:none}
 #arquivo{position:absolute;width:1px;height:1px;opacity:0}
@@ -43,9 +42,11 @@ fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-size:14px;colo
 .numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .numeros div{background:var(--campo);border-radius:10px;padding:10px 12px}
 .numeros b{display:block;font-size:20px;color:var(--azul);font-variant-numeric:tabular-nums}.numeros span{font-size:12.5px;color:var(--suave)}
+progress{display:block;width:100%;height:12px;accent-color:var(--botao)}
+.lendo>*+*{margin-top:12px}.lendo p{margin-bottom:0}
 .aviso{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px}
 .falhou{padding:14px;border-radius:10px;background:#4a1d3f;color:#ffd9e6}.falhou b{color:#fff}.falhou p{margin:6px 0 0;font-size:14px}
-.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#7a48f0}
+.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:var(--botao)}
 .chave b{display:block;color:var(--texto);font-size:16px}
 #rodape{grid-column:1/-1;margin:0 0 20px;text-align:center}#copiar{min-height:44px;border:0;background:none;color:var(--azul);font:inherit;text-decoration:underline}
 #instalar{width:auto;min-height:44px;margin-left:auto;flex:none}
@@ -59,38 +60,54 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 @media(max-height:480px){body.ver-piano header{display:none}body.ver-piano main{padding-top:8px}#piano-painel{flex-wrap:nowrap;margin-bottom:8px}#p-barra{margin-bottom:8px}
 #tela-piano.painel{padding:10px}#tela-piano #piano{height:160px}.painel>*+*{margin-top:8px}}
 </style>
+<style>/*TEMA_CSS*/</style>
+<style>
+#topo{flex-wrap:wrap}#topo #instalar{margin:0}
+#entrada{display:grid;place-items:center;min-height:138px;padding:14px;border-radius:12px}
+#entrada>label.botao{width:auto;max-width:100%;min-height:56px;padding:6px 20px;border:2px solid var(--azul);color:var(--texto)}
+.painel label.campo,.painel legend,.painel .chave,.painel .chave b,#rodape{text-shadow:0 1px 3px var(--sombra),0 0 8px var(--sombra)}
+.painel .opcoes label{background:var(--vidro);text-shadow:none}.painel .opcoes label:has(:checked){background:var(--campo)}
+#rodape{color:var(--suave-fora)}#copiar{color:inherit}
+#m-aba button,#m-aba select{min-height:44px}#m-aba input[type=color]{width:46px;height:36px}
+@media(max-width:640px){#m-aba{width:100vw;border-left:0}body.personalizando{overflow:hidden}#topo #abas button{padding:10px 4px;font-size:14px}#m-bv h1{font-size:27px}}
+@media(max-height:480px){body.ver-piano #topo{display:none}}
+</style>
 </head>
 <body>
-<header>
-<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/><path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/><path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
-<div><h1 id="marca">Melodix</h1><p id="lema">Do MIDI para o piano, no navegador</p></div>
+<header id="topo">
+<img id="logo" src="data:image/webp;base64,/*LOGO*/" alt="">
+<div><h1 id="marca">Melodix</h1><p id="lema">Sua música, do seu jeito</p></div>
 <button class="botao" id="instalar" type="button" hidden>Instalar</button>
+<nav id="abas" aria-label="Partes do app"><button type="button" data-aba="converter" aria-pressed="true">Converter</button>
+<button type="button" data-aba="personalizar" aria-pressed="false">Personalização</button>
+<button type="button" data-aba="ajuda" id="aba-ajuda">Achar partituras</button></nav>
 </header>
 <main>
 <div id="tela-principal">
 <section class="painel" id="preparo" hidden>
 <h2>Preparação</h2>
 <p class="nota" id="permissao" role="status"></p>
-<button class="botao forte" id="ativar" type="button">Ativar permissão</button>
+<button class="botao forte" id="ativar" type="button">Ativar</button>
 <label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e simplifica acordes com mais de 6 notas.</span></label>
 </section>
-<section class="painel">
+<section class="painel" id="partitura">
 <h2>Música</h2>
-<div><input type="file" id="arquivo"><label for="arquivo" class="botao forte">Escolher MIDI ou .ahk</label></div>
+<div id="entrada"><input type="file" id="arquivo" multiple><label for="arquivo" class="botao forte" id="escolher">Escolher PDF, print ou MIDI</label></div>
 <label class="campo">Nome da música<input id="nome" type="text" maxlength="80" placeholder="Vazio usa o nome do arquivo" autocomplete="off"></label>
 <fieldset id="teclado"><legend>Teclado do jogo</legend><div class="opcoes">
 <label><input type="radio" name="teclas" value="61" checked>61 teclas</label><label><input type="radio" name="teclas" value="88">88 teclas</label></div></fieldset>
-<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue o MIDI"></label>
-<p class="nota">Tem só o print ou PDF? Converta no Melodix do PC e abra o <b>.ahk</b> aqui. A música fica no seu aparelho: nada é enviado.</p>
+<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue a música"></label>
+<p class="nota" id="ajuda">Prints: escolha todos de uma vez, com os nomes na ordem da música. A partitura é lida no seu aparelho: nada é enviado.</p>
 </section>
-<section class="painel">
+<section class="painel" id="resultado-painel">
 <h2>Resultado</h2>
 <div id="resultado" aria-live="polite"><div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div></div>
 <button class="botao forte" id="jogo" type="button" hidden disabled>Tocar no jogo</button>
 <button class="botao forte" id="ver" type="button" disabled>Tocar no piano</button>
-<button class="botao" id="baixar" type="button" disabled>Baixar .ahk</button>
-<button class="botao" id="enviar" type="button" hidden disabled>Enviar .ahk</button>
-<p class="nota" id="sobre">O .ahk toca no jogo só em computador com Windows.</p>
+<button class="botao" id="mid" type="button" disabled>Baixar .mid para o valkey-luz</button>
+<button class="botao" id="enviar" type="button" hidden disabled>Enviar .mid</button>
+<button class="botao" id="baixar" type="button" disabled>Baixar .ahk para o PC</button>
+<p class="nota" id="sobre">No celular, abra o .mid no app valkey-luz para tocar no jogo. O .ahk é para computador com Windows.</p>
 </section>
 <p class="nota" id="rodape" hidden><span id="versao"></span> <button type="button" id="copiar">Copiar informações para suporte</button></p>
 </div>
@@ -115,6 +132,59 @@ window.aoTocar = async tocando => {      // a tela não apaga enquanto toca
 };
 /*PIANO_JS*/
 </script>
+<script>
+// o visual (tema/personalizar.js) guardado no próprio aparelho: as escolhas no localStorage e as imagens no IndexedDB
+window.melodixGuarda = (() => {
+  const PADRAO = /*PADRAO_JSON*/, app = window.MelodixApp || window.Valkey, urls = {}; let bd;
+  if (!app) for (const a of Object.values(PADRAO.areas)) a.img = null;       // no site as imagens não vão junto
+  const abrir = () => bd ||= new Promise((sim, nao) => { const r = indexedDB.open('visual', 1); r.onupgradeneeded = () => r.result.createObjectStore('imagens'); r.onsuccess = () => sim(r.result); r.onerror = () => { bd = null; nao(r.error); }; });
+  const usar = async (modo, f) => { const t = (await abrir()).transaction('imagens', modo), r = f(t.objectStore('imagens')); return new Promise((sim, nao) => { t.oncomplete = () => sim(r.result); t.onerror = t.onabort = () => nao(Object.assign(new Error(), {status: 507})); }); };
+  const trocar = (area, b) => { const velha = urls[area]; urls[area] = b ? URL.createObjectURL(b) : ''; if (velha) setTimeout(() => URL.revokeObjectURL(velha), 5000); };
+  return {
+    async ler() {
+      const d = JSON.parse(localStorage.visual || 'null') || PADRAO;
+      for (const [k, a] of Object.entries(d.areas || {})) if (a?.img === 'meu') { const b = await usar('readonly', o => o.get(k)).catch(() => null); if (b) trocar(k, b); else a.img = null; }
+      return d;
+    },
+    async gravar(d) { localStorage.visual = JSON.stringify(d); },
+    agora(d) { try { localStorage.visual = JSON.stringify(d); } catch { } },
+    async limpar() { localStorage.removeItem('visual'); await usar('readwrite', o => o.clear()).catch(() => {}); return JSON.parse(JSON.stringify(PADRAO)); },
+    async por(area, b) { await usar('readwrite', o => o.put(b, area)); trocar(area, b); },
+    tirar: area => usar('readwrite', o => o.delete(area)),
+    url: (area, a) => a.img === 'padrao' ? new URL(`padrao/${area === 'fundo' ? 'fundo' : 'entrada'}.webp`, location.href).href : urls[area] || '',
+  };
+})();
+window.melodixCor = (cor, claro) => window.MelodixApp?.cor?.(cor, claro);
+window.melodixNomes = {partitura: 'Painel Música'};
+window.melodixAjuda = `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
+<p>O Melodix não acha a música sozinho. Sem um <b>MIDI</b> ou uma <b>partitura de piano</b>, ele não tem o que tocar.</p></div>
+<p class="sub">Escolha um dos três caminhos:</p>
+<div class="m-caminhos">
+<section class="melhor"><h2>Baixar o MIDI <em>Comece por este</em></h2>
+<ol><li>Abra o Online Sequencer, entre em <b>Sequences</b> e pesquise a música.</li>
+<li>Abra uma e aperte play. <b>Ouça até o fim</b> para ver se está boa.</li>
+<li>Gostou? Baixe o <b>MIDI</b>, na direita da página.</li>
+<li>Volte aqui e toque em <b>Escolher PDF, print ou MIDI</b>.</li></ol>
+<p>Prefira versões só de piano. O arquivo certo termina em <b>.mid</b>.</p>
+<a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
+<section><h2>Achar a partitura</h2>
+<ol><li>No MuseScore, procure a música com a palavra <b>piano</b>.</li>
+<li>Se tiver o botão <b>Download</b>, baixe em <b>MIDI</b> ou <b>PDF</b>.</li>
+<li>Se não tiver, tire um print de cada página: aperte <b>ligar</b> e <b>diminuir volume</b> juntos.</li></ol>
+<p>A conta grátis baixa músicas de domínio público e as marcadas como Original. As outras pedem assinatura.</p>
+<a href="https://musescore.com/sheetmusic" target="_blank" rel="noopener noreferrer">Abrir o MuseScore</a></section>
+<section><h2>Só tenho o áudio</h2>
+<ol><li>No Songscription, envie um <b>MP3</b> ou cole o link do <b>YouTube</b>.</li>
+<li>Escolha <b>piano</b> e espere a partitura aparecer.</li>
+<li>Baixe em <b>MIDI</b> ou <b>PDF</b>, ou tire prints dela.</li></ol>
+<p>O grátis faz só 30 segundos de cada música, e baixar é pago. Pode errar notas.</p>
+<a href="https://www.songscription.ai/" target="_blank" rel="noopener noreferrer">Abrir o Songscription</a></section>
+</div>
+<section class="m-depois"><h2>Depois, no Melodix Mobile</h2>
+<p>O MIDI converte na hora. PDF e print levam alguns minutos por página: pode sair do app, que ele avisa no fim. Escolha todos os prints de uma vez, na ordem da música. Print bom é a página inteira, nítida e sem nada na frente.</p></section>`;
+</script>
+<script>/*EFEITOS_JS*/</script>
+<script>/*PERSONALIZAR_JS*/</script>
 <script>/*MOTOR_JS*/</script>
 <script type="application/json" id="base">/*BASE_AHK*/</script>
 <script>
@@ -123,7 +193,7 @@ const $ = id => document.getElementById(id), BASE = JSON.parse($('base').textCon
 let origem = null, atual = null, largura = 0;
 const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
 
-function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'enviar', 'jogo']) $(b).disabled = !pronto; }
+function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'mid', 'enviar', 'jogo']) $(b).disabled = !pronto; }
 function falhou(e) {
   atual = null;
   const d = el('div', 'falhou'); d.setAttribute('role', 'alert');
@@ -135,7 +205,11 @@ function converter() {
   if (!origem) return;
   try {
     const itens = [], numeros = lista => { const d = el('div', 'numeros'); for (const [n, r] of lista) { const c = el('div'); c.append(el('b', '', n), el('span', '', r)); d.append(c); } return d; };
-    if (origem.ahk) {
+    const pronto = window.Valkey && !origem.ahk && Motor.lerPronto(origem.bytes);
+    if (pronto) {
+      atual = {titulo: pronto.titulo || origem.nome.replace(/\.midi?$/i, ''), ahk: '', notas: pronto.notas};
+      itens.push(el('p', 'pronto', atual.titulo), numeros([[pronto.notas.length, 'notas']]), el('p', 'nota', 'Música preparada pelo Melodix: nome e BPM já vêm dela.'));
+    } else if (origem.ahk) {
       const s = Motor.simular(origem.ahk);
       atual = {titulo: s.nome || origem.nome.replace(/\.ahk$/i, ''), ahk: origem.ahk, notas: s.notas};
       itens.push(el('p', 'pronto', atual.titulo), numeros([[s.notas.length, 'notas']]), el('p', 'nota', 'Arquivo .ahk pronto: nome, teclado e BPM já vêm dele.'));
@@ -144,22 +218,113 @@ function converter() {
         {teclas: +document.querySelector('[name=teclas]:checked').value, bpm: bpm >= 20 && bpm <= 400 ? bpm : null, nome: $('nome').value});
       atual = {titulo: r.titulo, ahk: r.ahk, notas: Motor.simular(r.ahk).notas};
       itens.push(el('p', 'pronto', r.titulo), numeros([[r.notas, 'notas lidas'], [r.tocam, 'vão tocar'], [r.pico + '/s', 'pico']]));
-      if (r.bpms.length) itens.push(el('p', 'nota', 'BPM do MIDI: ' + r.bpms.join(' → ')));
+      const p = origem.partitura, bpms = p ? (bpm >= 20 && bpm <= 400 ? [] : p.andamento) : r.bpms;
+      if (bpms.length) itens.push(el('p', 'nota', (p ? 'BPM lido da partitura: ' : 'BPM do MIDI: ') + bpms.join(' → ')));
       if (r.tocam < r.notas) itens.push(el('p', 'aviso', `${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`));
-      for (const a of r.avisos) itens.push(el('p', 'aviso', a));
+      for (const a of p ? p.avisos.filter(a => !bpm || !/BPM/.test(a)) : r.avisos) itens.push(el('p', 'aviso', a));
     }
     mostrar(itens, true);
   } catch (e) { falhou(e); }
 }
-async function receber(f) {
+
+// ---- partitura: lida aqui mesmo por leitor/leitor.js ----
+let leitura = null;
+const PARTITURA = /\.(pdf|png|jpe?g|webp|bmp)$/i, temLeitor = 'Suspending' in WebAssembly && /^https?:$/.test(location.protocol);
+function parar() { if (leitura) window.melodixVisual?.quieto(false); leitura?.fim(); leitura = null; }
+async function abrirPdf(f, conta) {
+  const pdfjs = await import(new URL('leitor/pdf.min.mjs', location.href)).catch(() => { throw new Motor.Aviso(window.MelodixApp ? 'O leitor de PDF não abriu neste celular. Atualize o Android System WebView na Play Store e tente de novo.' : 'Não consegui baixar o leitor de PDF. Confira a internet e tente de novo.'); }); pdfjs.GlobalWorkerOptions.workerSrc = new URL('leitor/pdf.worker.min.mjs', location.href).href;
+  let doc;
+  try { doc = await pdfjs.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false}).promise; }
+  catch (e) { throw new Motor.Aviso(e.name === 'PasswordException' ? 'Esse PDF tem senha. Tire a senha e tente de novo.' : 'Não consegui abrir esse PDF. Ele pode estar incompleto.'); }
+  const paginas = [], textos = []; let origem = null;
+  for (let n = 1; n <= doc.numPages; n++) {
+    conta(n, doc.numPages);
+    const pag = await doc.getPage(n), t = pag.getViewport({scale: 1}), v = pag.getViewport({scale: Math.min(3300 / t.width, 4600 / t.height)});
+    const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    const x = c.getContext('2d', {alpha: false}); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await pag.render({canvasContext: x, canvas: c, viewport: v, intent: window.MelodixApp ? 'print' : 'display'}).promise;       // print: desenha mesmo com a tela apagada
+    const b = await new Promise(r => c.toBlob(r, 'image/png'));
+    if (!b) throw new Error('memory: canvas');
+    paginas.push(new Uint8Array(await b.arrayBuffer()));
+    textos.push((await pag.getTextContent()).items.map(i => i.str + (i.hasEOL ? '\n' : '')).join(''));
+    if (origem === null) {       // PDF feito de fotos: quantos pixels reais existem por pixel desenhado
+      const ops = await pag.getOperatorList({intent: window.MelodixApp ? 'print' : 'display'}), O = pdfjs.OPS, pilha = []; let a = [1, 0, 0, 1];
+      const vezes = ([p, q, r, s], [t1, t2, t3, t4]) => [p * t1 + r * t2, q * t1 + s * t2, p * t3 + r * t4, q * t3 + s * t4];
+      ops.fnArray.forEach((fn, i) => {
+        const g = ops.argsArray[i];
+        if (fn === O.save) pilha.push(a); else if (fn === O.restore) a = pilha.pop() || a; else if (fn === O.transform) a = vezes(a, g);
+        else if (fn === O.paintImageXObject && origem === null) { const l = Math.hypot(a[0], a[1]); if (l > .8 * t.width) origem = g[1] / (l * v.scale); }
+      });
+    }
+    pag.cleanup(); c.width = c.height = 0;
+  }
+  await doc.loadingTask.destroy();
+  return {nome: f.name, paginas, textos, origem};
+}
+async function lerPartitura(arquivos) {
+  parar();
+  if (window.Valkey) throw new Motor.Aviso('PDF e print se convertem no Melodix Mobile. Ele gera o .mid para abrir aqui.');
+  if (!temLeitor) throw new Motor.Aviso(location.protocol === 'file:' ? 'Para ler PDF ou print, abra o Melodix pelo site.' : 'Este navegador está antigo para ler partitura. Atualize o Chrome (ou o Edge) e tente de novo.');
+  if (arquivos.reduce((s, f) => s + f.size, 0) > 150e6) throw new Motor.Aviso('São arquivos demais de uma vez. Divida a música em partes.');
+  atual = origem = null;
+  const caixa = el('div', 'lendo'), texto = el('p', 'pronto', 'Preparando'), barra = el('progress'), nota = el('p', 'nota'), cancelar = el('button', 'botao', 'Cancelar');
+  cancelar.type = 'button'; caixa.append(texto, barra, nota, cancelar); mostrar([caixa], false);
+  const eu = {}, inicio = Date.now(); leitura = eu; window.melodixVisual?.quieto(true);
+  const acabou = new Promise((sim, nao) => {
+    eu.fim = () => { eu.w?.terminate(); try { localStorage.removeItem('lendo'); } catch { } clearInterval(eu.relogio); if (window.MelodixApp) MelodixApp.lendo(false); else aoTocar(false); sim(null); };
+    cancelar.onclick = () => { parar(); mostrar([Object.assign(el('div', 'vazio'), {innerHTML: '<b>Leitura cancelada</b>Escolha um arquivo para começar.'})], false); };
+    (async () => {
+      if (!window.MelodixApp && !(await caches.open('melodix-leitor-1').then(c => c.keys()).catch(() => [])).length) {
+        texto.textContent = 'Falta baixar o leitor de partitura'; barra.hidden = true;
+        nota.textContent = 'São cerca de 240 MB, só na primeira vez. Use o Wi-Fi. Depois ele fica guardado no aparelho.';
+        const baixar = el('button', 'botao forte', 'Baixar e ler'); baixar.type = 'button'; caixa.insertBefore(baixar, cancelar);
+        await new Promise(r => { baixar.onclick = r; }); baixar.remove(); barra.hidden = false; navigator.storage?.persist?.();
+      }
+      if (window.MelodixApp) MelodixApp.lendo(true); else aoTocar(true);       // no app a leitura segue com a tela apagada
+      eu.relogio = setInterval(() => { const s = Math.round((Date.now() - inicio) / 1000); nota.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${window.MelodixApp ? 'Pode sair desta tela: a leitura continua e o celular avisa no fim.' : 'Deixe esta tela aberta. Pode levar alguns minutos por página.'}`; }, 1000);
+      const novoLeitor = () => new Worker('leitor/leitor.js', {type: 'module'});
+      if (window.MelodixApp) eu.w = novoLeitor();       // já vai abrindo enquanto o PDF é desenhado
+      const prontos = [];
+      for (const f of arquivos) prontos.push(/\.pdf$/i.test(f.name) ? await abrirPdf(f, (n, t) => { texto.textContent = `Abrindo o PDF: página ${n} de ${t}`; }) : {nome: f.name, bytes: new Uint8Array(await f.arrayBuffer())});
+      if (leitura !== eu) return;
+      // vários pedaços por vez; se a última leitura derrubou o app ou se faltar memória no meio, um pedaço por vez
+      let umSo = false; try { umSo = localStorage.lendo === '1'; localStorage.lendo = '1'; } catch { }
+      const abrirLeitor = () => {
+      eu.w ||= novoLeitor();
+      eu.w.onerror = e => nao(new Error(e.message || 'worker'));
+      eu.w.onmessage = ({data: m}) => {
+        if (m.falha && m.motivo !== 'rede' && !umSo) { console.error(m.falha); umSo = true; eu.w.terminate(); eu.w = null; texto.textContent = 'Preparando de novo, com menos memória'; barra.value = 0; return abrirLeitor(); }
+        if (m.baixando) { texto.textContent = `Baixando o leitor: ${Math.round(m.baixando / 1e6)} de ${Math.round(m.total / 1e6)} MB`; barra.value = m.baixando / m.total; }
+        else if (m.texto) { texto.textContent = m.texto.replace('HOMR: ', 'Lendo a ').replace(' topo', ', parte de cima').replace(' base', ', parte de baixo'); barra.value = m.progresso; if (window.MelodixApp) MelodixApp.andamento(texto.textContent, Math.round(m.progresso * 100) || 0); }
+        else if (m.fim) sim(m.fim);
+        else if (m.falha) { console.error(m.falha); nao(new Motor.Aviso({memoria: 'Faltou memória neste aparelho para ler a partitura. Feche outros apps ou converta no Melodix do PC.', rede: 'A internet caiu enquanto baixava o leitor. Tente de novo: ele continua de onde parou.'}[m.motivo] || 'O leitor falhou nesta partitura. Tente um print com mais zoom.')); }
+      };
+      eu.w.postMessage({arquivos: prontos, leve: (navigator.deviceMemory || 8) <= 4, umSo});
+      };
+      abrirLeitor();
+    })().catch(nao);
+  });
   try {
+    const r = await acabou;
+    if (leitura !== eu || !r) return;
+    if (r.erro) throw Object.assign(new Motor.Aviso(r.erro), r.piano === false ? {titulo: 'Isso não é de piano'} : {});
+    window.melodixRegistro = r.registro;       // para suporte: o que o leitor anotou
+    origem = {nome: arquivos[0].name, bytes: r.midi, ahk: null, partitura: r}; converter();
+    if (atual) try { localStorage.ultima = JSON.stringify({nome: origem.nome, midi: b64(r.midi), partitura: {andamento: r.andamento, avisos: r.avisos}}); } catch { }     // foram minutos de leitura: não se perde se o app fechar
+  } finally { if (leitura === eu) { if (window.MelodixApp) MelodixApp.terminou(atual ? atual.titulo : ''); parar(); } }
+}
+async function receber(f, varios = [f]) {
+  try {
+    if (varios.every(a => PARTITURA.test(a.name))) return await lerPartitura(varios);
+    if (varios.length > 1) throw new Motor.Aviso('Só dá para juntar prints e PDFs. Escolha um MIDI por vez.');
+    parar();
     if (f.size > 20e6) throw new Motor.Aviso('Esse arquivo é grande demais para ser um MIDI ou .ahk.');
     const bytes = new Uint8Array(await f.arrayBuffer()), ahk = /\.ahk(\.txt)?$/i.test(f.name) || (bytes[0] === 0xef && bytes[1] === 0xbb);
-    if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) throw new Motor.Aviso('Print e PDF só dá para ler no Melodix do PC. Converta lá e abra o .ahk aqui.');
+    if (/\.hei[cf]$/i.test(f.name)) throw new Motor.Aviso('Foto HEIC não abre aqui. Tire um print dela e use o print.');
     origem = {nome: f.name, bytes, ahk: ahk ? new TextDecoder().decode(bytes) : null}; converter();
   } catch (x) { origem = null; falhou(x); }
 }
-$('arquivo').onchange = e => { const f = e.target.files[0]; if (f) receber(f).finally(() => { e.target.value = ''; }); };
+$('arquivo').onchange = e => { const f = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, 'pt', {numeric: true})); if (f.length) receber(f[0], f).finally(() => { e.target.value = ''; }); };
 let espera; const mudou = () => { clearTimeout(espera); espera = setTimeout(converter, 250); };
 $('nome').oninput = $('bpm').oninput = mudou;
 for (const r of document.querySelectorAll('[name=teclas]')) r.onchange = converter;
@@ -176,16 +341,21 @@ addEventListener('resize', () => {
   if (!document.body.classList.contains('ver-piano') || $('piano-rolo').clientWidth === largura) return;
   largura = $('piano-rolo').clientWidth; melodixPiano.remontar();
 });
-$('baixar').onclick = () => {
-  if (!atual) return;
-  if (window.MelodixApp) return MelodixApp.salvar(atual.titulo, atual.ahk);
-  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([atual.ahk], {type: 'application/octet-stream'}));
-  a.href = u; a.download = atual.titulo + '.ahk'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-};
+const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+const midi = () => Motor.paraMidi(atual.notas, atual.titulo);
+function baixar(nome, bytes) {
+  if (window.MelodixApp) return MelodixApp.salvar(nome, b64(bytes));
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}));
+  a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+$('baixar').onclick = () => { if (atual) baixar(atual.titulo + '.ahk', new TextEncoder().encode(atual.ahk)); };
+$('mid').onclick = () => { if (atual) baixar(atual.titulo + '.mid', midi()); };
 // dentro do valkey-luz (Android): a música vai para a barra que toca no jogo
 if (window.Valkey) {
-  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo';
-  $('jogo').hidden = false; $('baixar').hidden = $('teclado').hidden = true;
+  $('logo').src = 'icone.png';
+  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo'; $('escolher').textContent = 'Escolher MIDI ou .ahk'; $('arquivo').multiple = false;
+  $('ajuda').textContent = 'Tem só o PDF ou print? Converta no Melodix Mobile: ele gera o .mid para abrir aqui.';
+  $('jogo').hidden = false; $('baixar').hidden = $('mid').hidden = $('teclado').hidden = true;
   $('ver').textContent = 'Ouvir antes'; $('ver').classList.remove('forte');
   $('sobre').textContent = 'Tocar no jogo abre o Roblox com uma barrinha. Com o piano aberto, aperte Tocar nela: o app acha as teclas sozinho.';
   let ultima = '';
@@ -195,7 +365,7 @@ if (window.Valkey) {
   $('preparo').hidden = $('rodape').hidden = false;
   window.valkeyEstado = () => {
     const s = JSON.parse(Valkey.estado());
-    $('permissao').textContent = s.ativo ? 'Permissão ativada. Tudo pronto para tocar.' : 'Falta ativar a permissão para o app tocar as teclas no jogo.';
+    $('permissao').textContent = s.ativo ? 'Ativado. Tudo pronto para tocar.' : 'Falta ativar para o app tocar as teclas no jogo.';
     $('ativar').hidden = s.ativo; $('leve').checked = s.leve; $('versao').textContent = 'valkey-luz ' + s.versao + '.';
     if (s.ultima && !atual && !origem) {
       ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
@@ -206,23 +376,33 @@ if (window.Valkey) {
 }
 // dentro do Melodix Mobile (Android)
 if (window.MelodixApp) {
-  $('lema').textContent = 'Do MIDI para o piano, no celular';
-  $('baixar').textContent = 'Salvar .ahk'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
-  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo, atual.ahk); };
-  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo, atual.ahk); };
+  document.title = $('marca').textContent = 'Melodix Mobile';
+  $('mid').textContent = 'Salvar .mid'; $('baixar').textContent = 'Salvar .ahk para o PC'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
+  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo + '.mid', b64(midi())); };
+  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo + '.mid', b64(midi())); };
   window.melodixEstado = () => {
     const tem = MelodixApp.temValkey(); $('jogo').hidden = !tem;
-    $('sobre').textContent = tem ? 'O .ahk toca no computador com Windows. Para tocar no jogo do celular, abra no valkey-luz.' : 'O .ahk toca no jogo do computador com Windows. Para tocar no jogo do celular, use também o app valkey-luz.';
+    $('sobre').textContent = tem ? 'Abrir no valkey-luz manda a música pronta para tocar no jogo.' : 'Para tocar no jogo do celular, abra o .mid no app valkey-luz.';
   };
   melodixEstado();
   window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
+if (!window.Valkey) try {
+  const u = JSON.parse(localStorage.ultima || 'null');
+  if (u) {
+    origem = {nome: u.nome, bytes: Uint8Array.from(atob(u.midi), c => c.charCodeAt(0)), ahk: null, partitura: u.partitura}; converter();
+    if (atual) $('resultado').prepend(el('p', 'nota', 'Última partitura lida'));
+  }
+} catch { }
 // site aberto no navegador do celular: instala na tela inicial, sem baixar APK
 let instalador = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; $('instalar').hidden = false; });
 addEventListener('appinstalled', () => { $('instalar').hidden = true; });
 $('instalar').onclick = async () => { if (!instalador) return; instalador.prompt(); await instalador.userChoice; instalador = null; $('instalar').hidden = true; };
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.MelodixApp && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!crossOriginIsolated && !origem && !leitura && !sessionStorage.nucleos) { sessionStorage.nucleos = 1; location.reload(); } });
+}
 })();
 </script>
 </body>

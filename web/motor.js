@@ -279,6 +279,39 @@ function simular(texto) {
   for (const k of [...presas.keys()]) soltar(k, agora + 300);
   return {nome, notas: saida.map(([a, i, f]) => [a, arred(i), Math.max(arred(f), arred(i) + 1)])};
 }
-return {converter, simular, Aviso};
+
+const PRONTO = 'melodix:pronto';
+// As mesmas notas e tempos do .ahk num .mid: 1 tique = 1 ms. A marca diz ao valkey-luz para não recalcular nada
+function paraMidi(notas, titulo) {
+  const b = [], variavel = v => { const r = [v & 127]; while (v >>= 7) r.unshift(v & 127 | 128); return r; };
+  const nome = [...new TextEncoder().encode(titulo)];
+  b.push(0, 0xff, 1, PRONTO.length, ...new TextEncoder().encode(PRONTO), 0, 0xff, 3, ...variavel(nome.length), ...nome, 0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0xc0, 0);
+  const ev = [];
+  for (const [a, i, f] of notas) ev.push([i, 1, a], [f, 0, a]);
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);      // solta antes de apertar de novo
+  let t = 0;
+  for (const [q, liga, a] of ev) { for (const v of variavel(q - t)) b.push(v); b.push(liga ? 0x90 : 0x80, a, liga ? 90 : 0); t = q; }
+  b.push(0, 0xff, 0x2f, 0);
+  const n = b.length;
+  return new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 500 >> 8, 500 & 255, 0x4d, 0x54, 0x72, 0x6b, n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255, ...[]].concat(b));
+}
+// Lê de volta um .mid feito por paraMidi; null se for um MIDI qualquer
+function lerPronto(b) {
+  const marca = new TextEncoder().encode(PRONTO), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 45 || v.getUint32(0) !== 0x4d546864 || v.getUint16(12) !== 500 || b[23] !== 0xff || b[24] !== 1 || b[25] !== marca.length || marca.some((c, i) => b[26 + i] !== c)) return null;
+  let p = 26 + marca.length, t = 0, titulo = '';
+  const variavel = () => { let r = 0, c; do { if (p >= b.length) throw new Aviso('O arquivo .mid está incompleto.'); c = b[p++]; r = r * 128 + (c & 127); } while (c & 128); return r; };
+  const notas = [], soando = new Map();
+  while (p < b.length) {
+    t += variavel(); const s = b[p++];
+    if (s === 0xff) { const tipo = b[p++], n = variavel(); if (tipo === 3) titulo = new TextDecoder().decode(b.subarray(p, p + n)); p += n; if (tipo === 0x2f) break; }
+    else if (s === 0xc0) p++;
+    else if (s === 0x90) { const n = [b[p], t, t + 1]; p += 2; soando.set(n[0], n); notas.push(n); }
+    else if (s === 0x80) { const n = soando.get(b[p]); p += 2; if (n) { n[2] = Math.max(t, n[1] + 1); soando.delete(n[0]); } }
+    else return null;       // alguém editou o arquivo: trata como MIDI comum
+  }
+  return notas.length ? {titulo, notas} : null;
+}
+return {converter, simular, paraMidi, lerPronto, Aviso};
 })();
 if (typeof module !== 'undefined') module.exports = Motor;

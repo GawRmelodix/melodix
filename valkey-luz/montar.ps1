@@ -12,6 +12,8 @@ if (Test-Path $o) { Remove-Item $o -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory "$o\assets", "$o\classes", "$o\dex", "$o\res" | Out-Null
 Invoke-Etapa 'pagina' { & $Python "$aqui\..\web\gerar.py" }
 Copy-Item "$aqui\..\docs\index.html" "$o\assets"
+if ($App -eq 'melodix-mobile') { Invoke-Etapa 'leitor' { & $Python "$aqui\..\web\pecas.py" "$o\extra\assets\leitor" } }      # lê PDF e print sem internet
+Invoke-Etapa 'imagens' { & $Python "$aqui\..\web\imagens.py" "$o\extra\assets\padrao" }      # papel de parede e olhos do visual padrão
 Copy-Item "$aqui\res\*" "$o\res" -Recurse
 Invoke-Etapa 'icone' { & $Python "$aqui\icone.py" "$o\res" }
 
@@ -23,6 +25,9 @@ Invoke-Etapa 'javac' { & javac -encoding UTF-8 -source 11 -target 11 -Xlint:-opt
 $classes = Get-ChildItem "$o\classes" -Recurse -Filter *.class | ForEach-Object FullName
 Invoke-Etapa 'd8' { & java -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $jar --output "$o\dex" $classes }
 Invoke-Etapa 'dex no apk' { & jar uf "$o\base.apk" -C "$o\dex" classes.dex }
+# o aapt2 do Windows grava subpastas com a barra invertida, e o Android não acha: quem põe as subpastas é o jar
+if (Test-Path "$o\extra") { Invoke-Etapa 'subpastas no apk' { & jar uf "$o\base.apk" -C "$o\extra" assets } }
+Invoke-Etapa 'nomes' { & $Python -c "import sys,zipfile; sys.exit(any(chr(92) in i.orig_filename for i in zipfile.ZipFile(sys.argv[1]).infolist()))" "$o\base.apk" }
 Invoke-Etapa 'zipalign' { & "$bt\zipalign.exe" -f -p 4 "$o\base.apk" "$o\alinhado.apk" }
 
 # a chave identifica o app: sem ela não dá para lançar atualização por cima. Fica fora do Git.

@@ -1,0 +1,74 @@
+{
+ "cores": {
+  "fundo": "#0b1a33",
+  "painel": "#12294d",
+  "linha": "#3f8fe0",
+  "botao": "#1a7ef0",
+  "azul": "#8fe6ff",
+  "texto": "#f3f9ff"
+ },
+ "areas": {
+  "fundo": {
+   "img": "padrao",
+   "v": 1,
+   "forca": 60,
+   "x": 50,
+   "y": 50,
+   "modo": "cover",
+   "borda": null,
+   "claro": 237,
+   "escuro": 165
+  },
+  "entrada": {
+   "img": "padrao",
+   "v": 1,
+   "forca": 85,
+   "x": 50,
+   "y": 50,
+   "modo": "cover",
+   "borda": null,
+   "claro": 240,
+   "escuro": 102
+  },
+  "partitura": {
+   "img": "padrao",
+   "v": 1,
+   "forca": 100,
+   "x": 16,
+   "y": 50,
+   "modo": "cover",
+   "borda": null,
+   "claro": 240,
+   "escuro": 102
+  },
+  "resultado": {
+   "img": "padrao",
+   "v": 1,
+   "forca": 100,
+   "x": 86,
+   "y": 50,
+   "modo": "cover",
+   "borda": null,
+   "claro": 240,
+   "escuro": 102
+  },
+  "piano": {
+   "img": "padrao",
+   "v": 1,
+   "forca": 100,
+   "x": 50,
+   "y": 50,
+   "modo": "cover",
+   "borda": null,
+   "claro": 240,
+   "escuro": 102
+  }
+ },
+ "efeito": {
+  "id": "bolhas",
+  "cor": null,
+  "quanto": 100,
+  "vel": 100,
+  "forca": 80
+ }
+}

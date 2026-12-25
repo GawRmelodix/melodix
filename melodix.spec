@@ -7,7 +7,7 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
                                                  VarStruct, VSVersionInfo)
 
 datas = [("scripts/" + n, "scripts") for n in ("arrange_keys.py", "build_gen.py", "merge_mid.py", "base_legato.ahk")]
-datas += [("melodix.ico", ".")]
+datas += [("melodix.ico", "."), ("tema", "tema")]
 binaries, hidden = [], ["mido", "pymupdf"]
 for pacote in ("homr", "rapidocr", "gradio", "gradio_client", "safehttpx", "groovy", "onnxruntime"):
     d, b, h = collect_all(pacote, include_py_files=True)
@@ -35,6 +35,7 @@ COLLECT(exe, a.binaries, a.datas, name="Melodix", upx=False)
 # código-fonte legível junto do programa (as licenças AGPL do HOMR e do PyMuPDF pedem o fonte)
 fonte = DISTPATH + "/Melodix/arquivos/codigo_fonte"
 shutil.copytree("scripts", fonte + "/scripts", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-for n in ("app.py", "versao.py", "tela.py", "janela.py", "visual.py", "piano.py", "registro.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
+shutil.copytree("tema", fonte + "/tema", dirs_exist_ok=True)
+for n in ("app.py", "versao.py", "tela.py", "janela.py", "visual.py", "personalizar.py", "piano.py", "registro.py", "melodix.ico", "melodix.spec", "preparar.py", "GERAR_EXE.bat",
           "INICIAR.bat", "requirements.txt", "LEIA-ME.txt", "README.md", "LICENSE"):
     shutil.copy(n, fonte)

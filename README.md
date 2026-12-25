@@ -2,6 +2,18 @@
 
 Converte partitura (print `.png`/`.jpg` ou `.pdf`) em um script AutoHotkey v2 que toca a música em pianos virtuais de jogos. A conversão roda no seu computador.
 
+## Qual baixar
+
+Tudo fica na página de [*Releases*](https://github.com/GawRmelodix/melodix/releases):
+
+| Para | Baixe | O que faz |
+| --- | --- | --- |
+| Computador com Windows | `Melodix.zip` | Converte print, PDF e MIDI e toca no jogo |
+| Celular Android | `melodix-mobile-….apk` | Converte MIDI em `.ahk` e toca a prévia. Não pede permissões |
+| Celular Android | `valkey-luz-….apk` | Toca no piano do jogo pelo celular. Precisa da permissão de Acessibilidade |
+
+Os dois apps de celular estão em teste e funcionam do Android 8 para cima. O Play Protect pode bloquear o valkey-luz por causa da Acessibilidade: não desligue a proteção do celular. Alguns jogos proíbem tocar automático, então confira as regras.
+
 ## Usar o programa pronto (Windows)
 
 1. Baixe o `Melodix.zip` na página de *Releases* deste repositório.
@@ -39,6 +51,8 @@ Clique em **Deu problema? Abrir registros**, no fim da tela, e envie o arquivo m
 3. Abra o `INICIAR.bat`. A primeira execução baixa as dependências e os modelos do HOMR.
 
 Para gerar o `Melodix.zip`, abra o `GERAR_EXE.bat`.
+
+Para gerar os APKs, use `valkey-luz\montar.ps1`; com `-App melodix-mobile`, gera o Melodix Mobile. O começo do arquivo diz o que instalar. As telas dos dois vêm de `web/`.
 
 ## Opções
 

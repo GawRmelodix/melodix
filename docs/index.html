@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Melodix</title>
+<meta name="description" content="Transforma MIDI em script .ahk e toca a prévia no piano.">
+<meta name="theme-color" content="#1a1130">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<style>
+:root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.45 "Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main,header{max-width:1120px;margin:0 auto;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
+header svg{width:40px;height:40px;flex:none}
+h1{margin:0;font-size:22px;line-height:1.15}header p{margin:2px 0 0;color:var(--suave);font-size:14px}
+h2{margin:0;font-size:17px;font-weight:600}
+.painel{background:var(--painel);border:1px solid var(--linha);border-radius:14px;padding:16px;margin-bottom:16px}
+#tela-principal{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.painel>*+*{margin-top:14px}
+.botao{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 16px;border:0;border-radius:10px;
+background:#3d2b6b;color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
+.botao.forte{background:#7a48f0}.botao:hover{filter:brightness(1.12)}
+[hidden]{display:none!important}
+.botao[disabled]{opacity:.45;cursor:default;filter:none}
+#arquivo{position:absolute;width:1px;height:1px;opacity:0}
+#arquivo:focus-visible+label,button:focus-visible,input:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+label.campo{display:block;font-size:14px;color:var(--suave)}
+label.campo input{display:block;width:100%;min-height:46px;margin-top:5px;padding:0 12px;border:1px solid var(--linha);border-radius:10px;
+background:var(--campo);color:var(--texto);font:16px "Segoe UI",system-ui,sans-serif}
+fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-size:14px;color:var(--suave)}
+.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:5px}
+.opcoes label{position:relative;display:grid;place-items:center;min-height:46px;border:1px solid var(--linha);border-radius:10px;cursor:pointer}
+.opcoes input{position:absolute;opacity:0}
+.opcoes label:has(:checked){border-color:var(--azul);background:var(--campo);color:var(--azul);font-weight:600}
+.opcoes label:has(:focus-visible){outline:2px solid var(--azul);outline-offset:2px}
+.nota{margin:10px 0 0;color:var(--suave);font-size:14px}
+.vazio{padding:26px 0;text-align:center;color:var(--suave)}.vazio b{display:block;color:var(--texto)}
+.pronto{margin:0 0 10px;font-weight:600;overflow-wrap:anywhere}
+.numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.numeros div{background:var(--campo);border-radius:10px;padding:10px 12px}
+.numeros b{display:block;font-size:20px;color:var(--azul);font-variant-numeric:tabular-nums}.numeros span{font-size:12.5px;color:var(--suave)}
+.aviso{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px}
+.falhou{padding:14px;border-radius:10px;background:#4a1d3f;color:#ffd9e6}.falhou b{color:#fff}.falhou p{margin:6px 0 0;font-size:14px}
+.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#7a48f0}
+.chave b{display:block;color:var(--texto);font-size:16px}
+#rodape{grid-column:1/-1;margin:0 0 20px;text-align:center}#copiar{min-height:44px;border:0;background:none;color:var(--azul);font:inherit;text-decoration:underline}
+
+body:not(.ver-piano) #tela-piano{display:none!important}
+body.ver-piano #tela-principal{display:none!important}
+#piano-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#piano-topo h2{overflow-wrap:anywhere;min-width:0}
+#tela-piano button.pb{min-height:42px;padding:0 18px;border-radius:10px;border:1px solid var(--linha);background:#3d2b6b;
+color:var(--texto);font:600 15px "Segoe UI",sans-serif;cursor:pointer}
+#tela-piano button.pb:hover{background:#4c3784}
+#tela-piano #p-tocar{background:#7a48f0;border-color:#7a48f0;min-width:112px}
+#tela-piano #p-tocar:hover{background:#8a5cf6}
+#piano-caixa{border-radius:14px;background:#120b24;border:1px solid var(--linha);padding:16px}
+#piano-painel{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+#piano-visor{flex:1 1 220px;min-width:0;background:var(--azul);color:#1a1130;border-radius:8px;padding:9px 14px;
+font:600 15px Consolas,monospace;box-shadow:inset 0 0 0 3px #7fbfe8}
+#piano-visor div{color:#1a1130!important;white-space:pre;overflow:hidden;text-overflow:ellipsis;min-height:1.35em;line-height:1.35}
+#piano-vol{display:flex;align-items:center;gap:8px;color:var(--suave);font-size:14px}
+#piano-caixa input[type=range]{accent-color:var(--azul);cursor:pointer}
+#p-barra{display:block;width:100%;margin:0 0 14px}
+#piano-rolo{overflow-x:auto;border-top:4px solid #7a48f0}
+#piano{position:relative;height:200px;user-select:none;-webkit-user-select:none;touch-action:none}
+#piano .t{position:absolute;top:0;box-sizing:border-box;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+#piano .b{height:100%;background:#fff;border:1px solid #37294f;border-top:0;border-radius:0 0 5px 5px;color:#6a6180;
+padding-bottom:12px;font:500 17px "Segoe UI",sans-serif}
+#piano .p{height:59%;background:#0d0818;border-radius:0 0 4px 4px;color:#fff;z-index:1;padding-bottom:7px;font:500 15px "Segoe UI",sans-serif}
+#piano.g .b{font-size:14px}#piano.g .p{font-size:11px}
+#piano .c{color:#7a48f0}#piano .p.c{color:var(--azul)}
+#piano .b.on{background:var(--azul);color:#1a1130}
+#piano .p.on{background:#8a5cf6;color:#fff;box-shadow:inset 0 0 0 2px var(--azul)}
+
+#piano-topo #voltar{width:auto;min-height:42px;flex:none}
+#piano-topo h2{flex:1}
+#piano-caixa{padding:12px}
+#piano-rolo{overflow:hidden}
+@media(max-width:600px){#piano-painel{gap:10px}#piano-painel .pb{flex:1}#piano-visor{flex:1 1 100%;order:-1}#piano-vol{width:100%}#p-vol{flex:1}
+body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-caixa{padding:10px 8px}}
+@media(max-height:480px){body.ver-piano header{display:none}body.ver-piano main{padding-top:8px}#piano-painel{flex-wrap:nowrap;margin-bottom:8px}#p-barra{margin-bottom:8px}
+#tela-piano.painel{padding:10px}#tela-piano #piano{height:160px}.painel>*+*{margin-top:8px}}
+</style>
+</head>
+<body>
+<header>
+<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/><path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/><path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
+<div><h1 id="marca">Melodix</h1><p id="lema">Do MIDI para o piano, no navegador</p></div>
+</header>
+<main>
+<div id="tela-principal">
+<section class="painel" id="preparo" hidden>
+<h2>Preparação</h2>
+<p class="nota" id="permissao" role="status"></p>
+<button class="botao forte" id="ativar" type="button">Ativar permissão</button>
+<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e simplifica acordes com mais de 6 notas.</span></label>
+</section>
+<section class="painel">
+<h2>Música</h2>
+<div><input type="file" id="arquivo"><label for="arquivo" class="botao forte">Escolher MIDI ou .ahk</label></div>
+<label class="campo">Nome da música<input id="nome" type="text" maxlength="80" placeholder="Vazio usa o nome do arquivo" autocomplete="off"></label>
+<fieldset id="teclado"><legend>Teclado do jogo</legend><div class="opcoes">
+<label><input type="radio" name="teclas" value="61" checked>61 teclas</label><label><input type="radio" name="teclas" value="88">88 teclas</label></div></fieldset>
+<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue o MIDI"></label>
+<p class="nota">Tem só o print ou PDF? Converta no Melodix do PC e abra o <b>.ahk</b> aqui. A música fica no seu aparelho: nada é enviado.</p>
+</section>
+<section class="painel">
+<h2>Resultado</h2>
+<div id="resultado" aria-live="polite"><div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div></div>
+<button class="botao forte" id="jogo" type="button" hidden disabled>Tocar no jogo</button>
+<button class="botao forte" id="ver" type="button" disabled>Tocar no piano</button>
+<button class="botao" id="baixar" type="button" disabled>Baixar .ahk</button>
+<button class="botao" id="enviar" type="button" hidden disabled>Enviar .ahk</button>
+<p class="nota" id="sobre">O .ahk toca no jogo só em computador com Windows.</p>
+</section>
+<p class="nota" id="rodape" hidden><span id="versao"></span> <button type="button" id="copiar">Copiar informações para suporte</button></p>
+</div>
+<section id="tela-piano" class="painel">
+<div id="piano-topo"><button id="voltar" class="botao" type="button">← Voltar</button><h2 id="titulo"></h2></div>
+<div id="piano-caixa">
+<div id="piano-painel">
+<button class="pb" id="p-tocar" type="button">Tocar</button>
+<button class="pb" id="p-inicio" type="button">Do começo</button>
+<div id="piano-visor"><div id="p-tempo">0:00 / 0:00</div><div id="p-teclas"></div></div>
+<label id="piano-vol">Volume <input id="p-vol" type="range" min="0" max="100" value="70"></label>
+</div>
+<input id="p-barra" type="range" min="0" max="1000" value="0" aria-label="Posição da música">
+<div id="piano-rolo"><div id="piano" role="group" aria-label="Teclado do piano"></div></div>
+</div>
+<p class="nota" id="p-dica"></p>
+</section>
+</main>
+<script>
+// largura da tela decide quantas teclas brancas cabem por fileira (de oitava em oitava)
+window.melodixLinhas = total => {
+  const w = document.getElementById('piano-rolo').clientWidth;
+  return w / total >= 18 ? total : Math.max(1, Math.floor(w / 22 / 7)) * 7;
+};
+let trava = null;
+window.aoTocar = async tocando => {      // a tela não apaga enquanto toca
+  if (window.MelodixApp) return MelodixApp.acesa(tocando);
+  try {
+    if (!tocando) { trava?.release(); trava = null; }
+    else if (!trava && navigator.wakeLock) { trava = await navigator.wakeLock.request('screen'); trava.addEventListener('release', () => { trava = null; }); }
+  } catch { trava = null; }
+};
+
+(() => {
+const BRANCAS = '1234567890qwertyuiopasdfghjklzxcvbnm', SHIFT = {1:'!',2:'@',3:'#',4:'$',5:'%',6:'^',7:'&',8:'*',9:'(',0:')'};
+const PRETA = [0,1,0,1,0,0,1,0,1,0,1,0], GRAU = [0,0,1,1,2,3,3,4,4,5,5,6], ANTES = 1.2;
+const $ = id => document.getElementById(id);
+let notas = [], fim = 0, pos = 0, tocando = false, base = 0, prox = 0, relogio = 0, quadro = 0;
+let ctx, mestre, onda, vozes = new Set(), teclas = {}, acesas = new Set(), minhas = new Map(), porCodigo = {}, grande = false;
+
+function rotulo(m) {
+  if (m < 36) return '1234567890qwert'[m - 21];
+  if (m > 96) return 'yuiopasdfghj'[m - 97];
+  const k = BRANCAS[(Math.floor(m / 12) - 3) * 7 + GRAU[m % 12]];
+  return PRETA[m % 12] ? SHIFT[k] || k.toUpperCase() : k;
+}
+const comCtrl = m => m < 36 || m > 96;
+
+// numa tela estreita (versão de navegador) o teclado se divide em fileiras, sempre começando num dó
+function montar() {
+  const p = $('piano'), de = grande ? 21 : 36, ate = grande ? 108 : 96, lista = [];
+  for (let m = de; m <= ate; m++) lista.push(m);
+  const total = lista.filter(m => !PRETA[m % 12]).length, cabem = window.melodixLinhas?.(total) ?? total, linha = [], quantas = [0];
+  let feitas = 0;
+  for (const m of lista) {
+    if (m % 12 === 0 && quantas.at(-1) >= cabem && total - feitas > 1) quantas.push(0);
+    linha.push(quantas.length - 1);
+    if (!PRETA[m % 12]) { quantas[quantas.length - 1]++; feitas++; }
+  }
+  const n = Math.max(...quantas), L = 100 / n, H = 100 / quantas.length;
+  p.className = grande && n > 40 ? 'g' : ''; p.style.minWidth = quantas.length > 1 ? '' : n * (grande ? 18 : 20) + 'px';
+  p.style.height = quantas.length > 1 ? quantas.length * 118 + 'px' : ''; p.replaceChildren(); teclas = {};
+  let i = 0;
+  for (const [ordem, m] of lista.entries()) {
+    if (ordem && linha[ordem] !== linha[ordem - 1]) i = 0;
+    const d = document.createElement('div'), preta = PRETA[m % 12];
+    d.className = 't ' + (preta ? 'p' : 'b') + (comCtrl(m) ? ' c' : '');
+    d.dataset.m = m; d.textContent = rotulo(m);
+    d.style.width = (preta ? L * .56 : L) + '%'; d.style.left = (preta ? i * L - L * .28 : i * L) + '%';
+    d.style.top = linha[ordem] * H + '%'; d.style.height = (preta ? H * .59 : H) + '%';
+    if (!preta) i++;
+    p.append(d); teclas[m] = d;
+  }
+}
+
+function audio() {
+  if (!ctx) {
+    ctx = new AudioContext(); mestre = ctx.createGain();
+    const c = ctx.createDynamicsCompressor(); mestre.connect(c); c.connect(ctx.destination);
+    const h = [0, 1, .55, .32, .2, .12, .08, .05, .03];
+    onda = ctx.createPeriodicWave(new Float32Array(h.length), new Float32Array(h)); volume();
+  }
+  if (ctx.state !== 'running') ctx.resume();
+}
+function volume() { if (mestre) mestre.gain.setTargetAtTime(($('p-vol').value / 100) ** 2 * .65, ctx.currentTime, .01); }
+
+// uma nota de piano simples: ataque rápido, som que vai morrendo e abafador ao soltar
+function soar(m, quando, ate) {
+  const f = 440 * 2 ** ((m - 69) / 12), o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+  const queda = Math.max(.25, 1.5 - (m - 36) * .017), t = Math.max(quando, ctx.currentTime);
+  o.setPeriodicWave(onda); o.frequency.value = f;
+  lp.type = 'lowpass'; lp.frequency.setValueAtTime(Math.min(f * 8 + 800, 14000), t); lp.frequency.setTargetAtTime(f * 2 + 300, t, queda * .5);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .005); g.gain.setTargetAtTime(0, t + .005, queda);
+  o.connect(lp); lp.connect(g); g.connect(mestre); o.start(t);
+  const v = {soltar(q) {
+    q = Math.max(q, ctx.currentTime, t + .02);
+    if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(q); else g.gain.cancelScheduledValues(q);
+    g.gain.setTargetAtTime(0, q, .06); o.stop(q + .5);
+  }, calar() {
+    const a = ctx.currentTime;
+    g.gain.cancelScheduledValues(a); g.gain.setTargetAtTime(0, a, .015); o.stop(a + .15);
+  }};
+  o.onended = () => { vozes.delete(v); g.disconnect(); };
+  if (ate !== undefined) { vozes.add(v); v.soltar(ate); }
+  return v;
+}
+
+const agora = () => tocando ? Math.max(0, (ctx.currentTime - base) * 1000) : pos;
+const texto = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function agendar() {
+  const limite = agora() + ANTES * 1000;
+  while (prox < notas.length && notas[prox][1] < limite) {
+    const [m, a, b] = notas[prox++]; soar(m, base + a / 1000, base + b / 1000);
+  }
+  if (agora() >= fim) { parar(); pos = 0; pintar(); }
+}
+function pintar() {
+  const t = agora(), novas = new Set(minhas.values());
+  if (tocando) for (const [m, a, b] of notas) { if (a > t) break; if (b > t) novas.add(m); }
+  for (const m of acesas) if (!novas.has(m)) teclas[m]?.classList.remove('on');
+  for (const m of novas) if (!acesas.has(m)) teclas[m]?.classList.add('on');
+  acesas = novas;
+  $('p-tempo').textContent = texto(t) + ' / ' + texto(fim);
+  $('p-teclas').textContent = [...novas].sort((a, b) => a - b).map(m => (comCtrl(m) ? 'Ctrl+' : '') + rotulo(m)).join(' ');
+  $('p-barra').value = fim ? t / fim * 1000 : 0;
+  $('p-tocar').textContent = tocando ? 'Pausar' : 'Tocar';
+}
+function girar() { pintar(); if (tocando) quadro = requestAnimationFrame(girar); }
+function parar() {
+  if (tocando) { pos = agora(); window.aoTocar?.(false); }
+  tocando = false; clearInterval(relogio); cancelAnimationFrame(quadro);
+  for (const v of vozes) v.calar();
+  vozes.clear();
+}
+function tocar() {
+  if (tocando || !notas.length) return;
+  audio(); if (pos >= fim) pos = 0;
+  base = ctx.currentTime + .08 - pos / 1000; prox = notas.findIndex(n => n[1] >= pos);
+  if (prox < 0) prox = notas.length;
+  tocando = true; relogio = setInterval(agendar, 100); agendar(); girar(); window.aoTocar?.(true);
+}
+function ir(ms) { const seguia = tocando; parar(); pos = ms; if (seguia) tocar(); else pintar(); }
+
+const vozMinha = new Map();
+function apertar(dono, m) {
+  if (minhas.get(dono) === m || !teclas[m]) return;
+  soltar(dono); audio(); minhas.set(dono, m); vozMinha.set(dono, soar(m, ctx.currentTime)); pintar();
+}
+function soltar(dono) {
+  if (!minhas.has(dono)) return;
+  vozMinha.get(dono).soltar(ctx.currentTime); vozMinha.delete(dono); minhas.delete(dono); pintar();
+}
+const soltarTudo = () => { for (const d of [...minhas.keys()]) soltar(d); };
+const aberto = () => document.body.classList.contains('ver-piano');
+
+function ligar() {
+  if ($('piano').dataset.pronto) return;
+  $('piano').dataset.pronto = 1;
+  $('p-tocar').onclick = () => { if (tocando) { parar(); pintar(); } else tocar(); };
+  $('p-inicio').onclick = () => ir(0);
+  $('p-barra').oninput = e => ir(e.target.value / 1000 * fim);
+  $('p-vol').oninput = volume;
+  const p = $('piano'), alvo = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#piano .t');
+  p.onpointerdown = e => { const d = alvo(e); if (d && !e.button) { p.setPointerCapture(e.pointerId); apertar('m' + e.pointerId, +d.dataset.m); } };
+  p.onpointermove = e => { if (!minhas.has('m' + e.pointerId)) return; const d = alvo(e); if (d) apertar('m' + e.pointerId, +d.dataset.m); };
+  p.onpointerup = p.onpointercancel = e => soltar('m' + e.pointerId);
+}
+for (let m = 36; m <= 96; m++) if (!PRETA[m % 12]) {
+  const k = BRANCAS[(Math.floor(m / 12) - 3) * 7 + GRAU[m % 12]];
+  porCodigo[(/\d/.test(k) ? 'Digit' : 'Key') + k.toUpperCase()] = m;
+}
+document.addEventListener('keydown', e => {
+  if (!aberto() || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); if (!e.repeat) $('p-tocar').click(); return; }
+  let m = porCodigo[e.code];
+  if (m === undefined || e.repeat) return;
+  if (e.shiftKey) { if (!PRETA[(m + 1) % 12]) return; m++; }
+  apertar(e.code, m);
+});
+document.addEventListener('keyup', e => soltar(e.code));
+window.addEventListener('blur', soltarTudo);
+
+window.melodixPiano = {
+  abrir(dados) {
+    if (!dados) return;
+    parar(); soltarTudo(); ligar();
+    notas = JSON.parse(dados); pos = 0; fim = Math.max(...notas.map(n => n[2]));
+    grande = notas.some(n => comCtrl(n[0]));
+    montar(); acesas = new Set();
+    $('p-dica').textContent = matchMedia('(pointer:coarse)').matches ? 'Encoste nas teclas para tocar junto. Sem som no iPhone? Tire do modo silencioso.' : 'Clique nas teclas ou use o teclado do computador para tocar junto. Shift faz as pretas e Espaço pausa.' +
+      (grande ? ' Nas pontas, as letras coloridas são com Ctrl no jogo; aqui, só clicando.' : '');
+    document.body.classList.add('ver-piano'); scrollTo(0, 0); pintar();
+  },
+  remontar() { montar(); acesas = new Set(); pintar(); },
+  fechar() { parar(); soltarTudo(); pos = 0; pintar(); document.body.classList.remove('ver-piano'); },
+};
+})();
+
+</script>
+<script>// MIDI -> .ahk e .ahk -> prévia, sem servidor. É a mesma conta de scripts/midi.py, arrange_keys.py, build_gen.py e
+// previa.py: se mudar lá, mude aqui.
+const Motor = (() => {
+'use strict';
+const FAMILIAS = ['piano', 'percussão melódica', 'órgão', 'violão ou guitarra', 'baixo', 'cordas', 'orquestra', 'metais',
+  'sax ou palheta', 'flauta', 'sintetizador', 'sintetizador', 'sintetizador', 'instrumento étnico', 'percussão', 'efeitos'];
+const BRANCAS = '1234567890qwertyuiopasdfghjklzxcvbnm', NOMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const GRAU = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6], PRETAS = [1, 3, 6, 8, 10];
+
+class Aviso extends Error { constructor(m, titulo) { super(m); this.titulo = titulo; } }
+// arredonda como o Python: meio vai para o par
+function arred(x) { const f = Math.floor(x), d = x - f; return d < .5 ? f : d > .5 ? f + 1 : f % 2 ? f + 1 : f; }
+const bpmDe = tempo => arred(6e7 / tempo);
+function grupo(mapa, chave) { if (!mapa.has(chave)) mapa.set(chave, []); return mapa.get(chave); }
+
+// ---------- leitura do MIDI ----------
+function lerMidi(b) {
+  let p = -1;
+  for (let i = 0; i < Math.min(b.length, 4096) - 3; i++) if (b[i] === 77 && b[i + 1] === 84 && b[i + 2] === 104 && b[i + 3] === 100) { p = i; break; }
+  if (p < 0) throw new Aviso('Esse arquivo não é um MIDI de verdade. Baixe de novo ou tente outro.');
+  const u8 = () => { if (p >= b.length) throw new RangeError('fim'); return b[p++]; };
+  const n = k => { let v = 0; while (k--) v = v * 256 + u8(); return v; };
+  const variavel = () => { let v = 0, c; do { c = u8(); v = v * 128 + (c & 127); } while (c & 128); return v; };
+  const dado = () => Math.min(u8(), 127);
+  try {
+    p += 4; const cab = n(4), ini = p; n(2); const quantas = n(2), tpb = n(2); p = ini + cab;
+    if (!tpb || tpb & 0x8000) throw new Aviso('Esse MIDI marca o tempo de um jeito que o Melodix não entende. Tente outro arquivo.');
+    const faixas = [];
+    while (faixas.length < quantas) {
+      const nome = String.fromCharCode(u8(), u8(), u8(), u8()), tam = n(4), fim = p + tam;
+      if (fim > b.length) throw new RangeError('fim');
+      if (nome !== 'MTrk') { p = fim; continue; }
+      const ev = []; let t = 0, ultimo = 0;
+      while (p < fim) {
+        t += variavel();
+        let s = u8();
+        if (s < 128) { if (!ultimo) throw new RangeError('status'); s = ultimo; p--; } else if (s !== 255) ultimo = s;
+        if (s === 255) {
+          const tipo = u8(), k = variavel();
+          if (tipo === 0x51 && k >= 3) { ev.push({t, tipo: 'tempo', v: b[p] * 65536 + b[p + 1] * 256 + b[p + 2]}); }
+          p += k; if (p > b.length) throw new RangeError('fim');
+        } else if (s === 0xf0 || s === 0xf7) { const k = variavel(); p += k; if (p > b.length) throw new RangeError('fim'); }
+        else {
+          const alto = s >> 4, canal = s & 15;
+          if (alto === 15) { p += s === 0xf2 ? 2 : s === 0xf1 || s === 0xf3 ? 1 : 0; continue; }
+          const a = dado(), v = alto === 12 || alto === 13 ? 0 : dado();
+          if (alto === 9 && v) ev.push({t, tipo: 'on', canal, nota: a});
+          else if (alto === 9 || alto === 8) ev.push({t, tipo: 'off', canal, nota: a});
+          else if (alto === 12) ev.push({t, tipo: 'prog', canal, v: a});
+        }
+      }
+      faixas.push({ev, fim: t});
+    }
+    return {tpb, faixas};
+  } catch (e) {
+    if (e instanceof Aviso) throw e;
+    throw new Aviso('Não consegui ler esse MIDI: o arquivo parece estragado. Baixe de novo ou tente outro.');
+  }
+}
+
+// notas = [início, fim, altura, faixa, canal, programa]
+function juntarNotas(m) {
+  const ev = [];
+  m.faixas.forEach((f, i) => { for (const e of f.ev) if (e.tipo !== 'tempo') ev.push([e.t, e.tipo === 'prog' ? 0 : 1, i, e]); });
+  ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const prog = Array(16).fill(0), abertas = new Map(), notas = [];
+  for (const [t, , i, e] of ev) {
+    if (e.tipo === 'prog') { prog[e.canal] = e.v; continue; }
+    const fila = grupo(abertas, i + '/' + e.canal + '/' + e.nota);
+    if (e.tipo === 'on') { fila.push(notas.length); notas.push([t, null, e.nota, i, e.canal, prog[e.canal]]); }
+    else if (fila.length) notas[fila.shift()][1] = t;
+  }
+  const prox = new Map();
+  for (let k = notas.length - 1; k >= 0; k--) {
+    const n = notas[k], c = n[3] + '/' + n[4] + '/' + n[2];
+    if (n[1] === null) n[1] = prox.has(c) ? prox.get(c) : m.faixas[n[3]].fim;
+    n[1] = Math.max(n[1], n[0] + 1); prox.set(c, n[0]);
+  }
+  return notas;
+}
+
+function preparar(bytes) {
+  const m = lerMidi(bytes), notas = juntarNotas(m);
+  if (!notas.length) throw new Aviso('Esse MIDI não tem nenhuma nota.');
+  const ePiano = n => n[4] !== 9 && n[5] < 8, piano = notas.filter(ePiano), conta = new Map();
+  for (const n of notas) if (!ePiano(n)) { const f = n[4] === 9 ? 'bateria' : FAMILIAS[n[5] >> 3]; conta.set(f, (conta.get(f) || 0) + 1); }
+  const lista = [...conta].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join(', ');
+  if (!piano.length) throw new Aviso(`Esse MIDI é de outros instrumentos (${lista}). Procure a versão dessa música para piano.`, 'Isso não é de piano');
+  const avisos = conta.size ? [`Esse MIDI tem outros instrumentos (${lista}). Usei só a parte do piano, então pode faltar melodia.`] : [];
+  const tempos = new Map();
+  for (const f of m.faixas) for (const e of f.ev) if (e.tipo === 'tempo' && e.v > 0) tempos.set(e.t, e.v);
+  if (!tempos.has(0)) tempos.set(0, 500000);
+  const ordem = [...tempos].sort((a, b) => a[0] - b[0]), fim = piano.reduce((x, n) => Math.max(x, n[1]), 0), bpms = [];
+  for (const [t, v] of ordem) if (t < fim && bpms[bpms.length - 1] !== bpmDe(v)) bpms.push(bpmDe(v));
+  return {tpb: m.tpb, piano, tempos: ordem, avisos, bpms};
+}
+
+// ---------- teclado ----------
+function tecla(p) {
+  if (p >= 21 && p < 36) return ['^', '1234567890qwert'[p - 21]];
+  if (p > 96 && p <= 108) return ['^', 'yuiopasdfghj'[p - 97]];
+  if (p < 36 || p > 96) return null;
+  return [PRETAS.includes(p % 12) ? '+' : '', BRANCAS[(Math.floor(p / 12) - 3) * 7 + GRAU[p % 12]]];
+}
+
+function encaixar(piano, LO, HI) {
+  const faixas = new Map();
+  for (const n of piano) grupo(faixas, n[3] * 16 + n[4]).push(n);
+  // cada faixa em ordem de fim da nota, como sai da leitura do MIDI intermediário
+  let notas = [];
+  for (const k of [...faixas.keys()].sort((a, b) => a - b)) {
+    const ev = [];
+    for (const n of faixas.get(k)) ev.push([n[0], 1, n[2]], [n[1], 0, n[2]]);
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const on = new Map();
+    for (const [t, liga, p] of ev) if (liga) grupo(on, p).push(t); else { const s = on.get(p).shift(); notas.push([s, t - s, p]); }
+  }
+  const juntas = new Map(), fora = new Set(), k = p => tecla(p)[1];
+  for (const n of notas) grupo(juntas, n[0]).push(n);
+  for (const l of juntas.values()) {
+    const usadas = new Set(), ocupadas = new Set(), classes = new Set(), longe = p => p < LO || p > HI;
+    for (const n of [...l].sort((a, b) => longe(a[2]) - longe(b[2]) || b[2] - a[2])) {
+      const orig = n[2]; let p = orig;
+      while (p < LO) p += 12;
+      while (p > HI) p -= 12;
+      if ((longe(orig) && classes.has(orig % 12)) || (p === orig && usadas.has(p))) { fora.add(n); continue; }
+      const c = [0, 12, -12, 24, -24, 36, -36, 48, -48].map(d => p + d).find(q => q >= LO && q <= HI && !ocupadas.has(k(q)));
+      if (c === undefined) { fora.add(n); continue; }
+      usadas.add(c); ocupadas.add(k(c)); classes.add(orig % 12); n[2] = c;
+    }
+  }
+  return notas.filter(n => !fora.has(n));
+}
+
+function tituloDe(nome, arquivo) {
+  let s = nome && nome.trim() ? nome.replace(/[\\/]/g, ' ').trim() : arquivo.replace(/^.*[\\/]/, '').replace(/(?!^)\.[^.]*$/, '');
+  s = s.replace(/^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|(?=[a-fA-F]*\d)[0-9a-fA-F]{8,})[-_]/, '');
+  s = s.replaceAll('___', ' - ').replaceAll('_', ' ').replace(/[^\p{L}\p{N}_\- ]/gu, '');
+  s = [...s.split(/\s+/).filter(Boolean).map(w => { const [a, ...r] = w; return a.toUpperCase() + r.join(''); }).join(' ')].slice(0, 80).join('').trim() || 'Musica';
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s) ? s + ' musica' : s;
+}
+
+// ---------- MIDI -> .ahk ----------
+function converter(bytes, arquivo, base, {teclas = 61, bpm = null, nome = ''} = {}) {
+  const {tpb, piano, tempos, avisos, bpms} = preparar(bytes);
+  const [LO, HI] = teclas === 88 ? [21, 108] : [36, 96], titulo = tituloDe(nome, arquivo);
+  const mapa = bpm ? [[0, arred(6e7 / bpm)]] : tempos;
+  const seg = tick => {
+    let s = 0, ult = 0, tp = 500000;
+    for (const [t, v] of mapa) { if (t >= tick) break; s += (t - ult) * tp; ult = t; tp = v; }
+    return (s + (tick - ult) * tp) / 1e6 / tpb;
+  };
+  const ev = encaixar(piano, LO, HI).map(n => { const a = seg(n[0]); return [a * 1000, n[2], (seg(n[0] + n[1]) - a) * 1000]; });
+  ev.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  let gr = [];
+  for (const e of ev) if (gr.length && e[0] - gr[gr.length - 1][0] < 45) gr[gr.length - 1][1].push(e); else gr.push([e[0], [e]]);
+  const res = [];
+  for (const [t, es] of gr) if (res.length && t - res[res.length - 1][0] < 60) res[res.length - 1][1].push(...es); else res.push([t, [...es]]);
+  for (const r of res) {
+    const m = new Map();
+    for (const [, p, d] of r[1]) m.set(p, Math.max(m.get(p) || 0, d));
+    r[1] = [...m].sort((a, b) => a[0] - b[0]);
+  }
+  const nota = ([p, d]) => `${NOMES[p % 12]}${Math.floor(p / 12) - 1}/${Math.max(40, arred(d))}`;
+  const partes = res.map(([t, ns], i) => (ns.length === 1 ? nota(ns[0]) : '[' + ns.map(nota).join('') + ']') +
+    (i < res.length - 1 ? '~' + arred(res[i + 1][0] - t) : ''));
+  let cifra = '';
+  for (let i = 0; i < partes.length; i += 8) cifra += (i ? '\n' : '') + partes.slice(i, i + 8).join('');
+  const total = res.reduce((s, r) => s + r[1].length, 0), maior = res.reduce((x, r) => Math.max(x, r[1].length), 0);
+  let j = 0, soma = 0, pico = 0;
+  for (const [t, ns] of res) { soma += ns.length; while (res[j][0] < t - 1000) soma -= res[j++][1].length; pico = Math.max(pico, soma); }
+  const limite = Math.max(pico, 25), dur = arred((res[res.length - 1][0] - res[0][0]) / 1000);
+  const cab = `;  Cifra gerada de ${titulo} (~${dur} s) - motor v8.1 legato (DurFrac 1.0)\n` +
+    `;  ${ev.length} notas -> ${total} teclas (mesma tecla no mesmo instante vira uma so), ${res.length} grupos, ate ${maior} teclas juntas.\n` +
+    ';  Final: o ultimo acorde soa a duracao escrita (v8.1).\n';
+  const texto = base.replace(/^\ufeff/, '').replace(/\r\n/g, '\n')
+    .replace(/^(MaxKeysPerSec\s*:=\s*)25(\s)/m, (_, a, b) => a + limite + b)
+    .replace(/Sheet := "\n\(\n[\s\S]*?\n\)"/, () => 'Sheet := "\n(\n' + cifra + '\n)"')
+    .replace(/;  Cifra gerada do[\s\S]*?;  Final: o ultimo acorde soa a duracao escrita \(v8\.1\)\.\n/, () => cab)
+    .replace(/Piano v8\.1 legato \(.*?\) carregado!/, () => `Piano v8.1 legato (${titulo}) carregado!`);
+  // mesma previsão de cortes do build_gen.py
+  let tocam = 0, tt = 0; const ons = res.map(([t, ns], i) => {
+    const r = [tt, new Set(ns.map(n => tecla(n[0])[1])).size]; if (i < res.length - 1) tt += arred(res[i + 1][0] - t); return r;
+  });
+  ons.forEach(([t, k], i) => { tocam += i < ons.length - 1 ? Math.min(k, Math.max(1, 1 + Math.trunc(Math.floor((.7 * (ons[i + 1][0] - t) - 16) / 2.5)))) : k; });
+  return {titulo, ahk: '\ufeff' + texto.replace(/\n/g, '\r\n'), avisos, notas: ev.length, tocam, pico, bpms: bpm || bpms.length > 12 ? [] : bpms};
+}
+
+// ---------- .ahk -> o que o jogo recebe ----------
+function lerAhk(texto) {
+  texto = texto.replace(/^\ufeff/, '').replace(/\r\n/g, '\n');
+  const cifra = /Sheet := "\n\(\n([\s\S]*?)\n\)"/.exec(texto);
+  if (!cifra) throw new Aviso('Não achei a música dentro desse .ahk. Use um feito pelo Melodix.');
+  const aj = {};
+  for (const n of ['TimeScale', 'MinHold', 'RetriggerGap', 'KeyGap', 'ShiftGap', 'MinKeyGap', 'SendCost', 'MaxHoldMs', 'MaxHeldKeys', 'MinGroupGap', 'MaxKeysPerSec']) {
+    const v = new RegExp(`^${n}\\s*:=\\s*([\\d.]+)`, 'm').exec(texto);
+    if (!v) throw new Aviso(`Não achei o ajuste ${n} nesse .ahk.`);
+    aj[n] = +v[1];
+  }
+  const grupos = []; let t = 0;
+  for (const m of cifra[1].matchAll(/~(\d+)|\[([^\]]*)\]|[A-G]#?\d(?:\/\d+)?/g)) {
+    if (m[1]) { t += +m[1] * aj.TimeScale; continue; }
+    const notas = [];
+    for (const [, l, sus, oit, dur] of (m[2] ?? m[0]).matchAll(/([A-G])(#?)(\d)(?:\/(\d+))?/g)) {
+      const altura = 12 * (+oit + 1) + NOMES.indexOf(l) + (sus ? 1 : 0), k = tecla(altura);
+      if (k) notas.push({altura, mod: k[0], tecla: k[1], dur: +(dur || 0)});
+    }
+    if (notas.length) grupos.push([t, notas]);
+  }
+  if (!grupos.length) throw new Aviso('Esse .ahk não tem nenhuma nota.');
+  const nome = /Cifra gerada de (.*?) \(~\d+ s\)/.exec(texto);
+  return {grupos, aj, nome: nome ? nome[1] : null};
+}
+
+function escolher(notas, lim) {
+  if (notas.length <= lim) return notas;
+  const i = notas.map((_, k) => k), por = f => i.reduce((a, b) => f(notas[b].altura, notas[a].altura) ? b : a);
+  const fica = [por((x, y) => x > y)], grave = por((x, y) => x < y);
+  if (lim >= 2 && !fica.includes(grave)) fica.push(grave);
+  const resto = [...i].sort((a, b) => notas[b].dur - notas[a].dur || notas[b].altura - notas[a].altura).filter(k => !fica.includes(k));
+  fica.push(...resto.slice(0, Math.max(0, Math.trunc(lim) - fica.length)));
+  return fica.sort((a, b) => a - b).map(k => notas[k]);
+}
+
+function simular(texto) {
+  const {grupos, aj, nome} = lerAhk(texto), ultima = new Map(), todas = [], recentes = [], acoes = [];
+  grupos.forEach(([t, lidas], i) => {
+    const vistas = new Map(), cand = [];
+    for (const n of lidas) {
+      const v = vistas.get(n.tecla);
+      if (v) v.dur = Math.max(v.dur, n.dur); else { vistas.set(n.tecla, n); cand.push(n); }
+    }
+    let lim = 99; const vao = i + 1 < grupos.length ? grupos[i + 1][0] - t : null;
+    if (vao !== null) lim = Math.min(lim, Math.max(1, 1 + Math.floor((.7 * vao - 2 * aj.ShiftGap) / (aj.MinKeyGap + aj.SendCost))));
+    if (aj.MaxKeysPerSec > 0) {
+      let usadas = 0;
+      for (let k = recentes.length - 1; k >= 0 && recentes[k][0] > t - 1000; k--) usadas += recentes[k][1];
+      lim = Math.min(lim, Math.max(1, aj.MaxKeysPerSec - usadas));
+    }
+    const notas = escolher(cand, lim); recentes.push([t, notas.length]);
+    let espaco = aj.KeyGap;
+    if (notas.length > 1 && vao !== null) {
+      const cabe = .7 * vao - 2 * aj.ShiftGap * (notas.some(n => n.mod === '+') + notas.some(n => n.mod === '^'));
+      if ((notas.length - 1) * (espaco + aj.SendCost) > cabe) espaco = Math.max(aj.MinKeyGap, cabe / (notas.length - 1) - aj.SendCost);
+    }
+    for (const n of notas) {
+      n.t = t; n.prox = 1e12;
+      if (ultima.has(n.tecla)) ultima.get(n.tecla).prox = t;
+      ultima.set(n.tecla, n); todas.push(n);
+    }
+    acoes.push([t, 1, notas, espaco]);
+  });
+  const final = grupos[grupos.length - 1][0];
+  for (const n of todas) {
+    const dur = n.dur ? n.dur * aj.TimeScale : 70;
+    let segura = Math.min(Math.max(dur, aj.MinHold), aj.MaxHoldMs);
+    if (n.t >= final && n.prox === 1e12) segura = Math.max(dur, 300);
+    acoes.push([Math.min(Math.max(Math.min(n.t + segura, n.prox - aj.RetriggerGap), n.t + 20), n.prox - 3), 0, n.tecla]);
+  }
+  acoes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const saida = [], presas = new Map(); let agora = 0, ultimo = -1e9;
+  const soltar = (k, t) => { const n = saida[presas.get(k)]; presas.delete(k); n[2] = Math.max(t, n[1] + 1); };
+  for (const [t, aperta, dado, espaco] of acoes) {
+    agora = Math.max(agora, t);
+    if (!aperta) { if (presas.has(dado)) soltar(dado, agora); continue; }
+    agora = ultimo = Math.max(agora, ultimo + aj.MinGroupGap);
+    while (aj.MaxHeldKeys && presas.size && presas.size + dado.length > aj.MaxHeldKeys)
+      soltar([...presas].reduce((a, b) => saida[b[1]][1] < saida[a[1]][1] ? b : a)[0], agora);
+    ['^', '+', ''].map(m => [m, dado.filter(n => n.mod === m)]).filter(b => b[1].length).forEach(([mod, bloco], i) => {
+      agora += (i ? espaco : 0); agora += (mod ? aj.ShiftGap : 0);
+      bloco.forEach((n, j) => {
+        agora += j ? espaco : 0;
+        if (presas.has(n.tecla)) soltar(n.tecla, agora);
+        presas.set(n.tecla, saida.length); saida.push([n.altura, agora, agora]);
+      });
+      agora += mod ? aj.ShiftGap : 0;
+    });
+  }
+  for (const k of [...presas.keys()]) soltar(k, agora + 300);
+  return {nome, notas: saida.map(([a, i, f]) => [a, arred(i), Math.max(arred(f), arred(i) + 1)])};
+}
+return {converter, simular, Aviso};
+})();
+if (typeof module !== 'undefined') module.exports = Motor;
+</script>
+<script type="application/json" id="base">"#Requires AutoHotkey v2.0\n#SingleInstance Force\n#UseHook True\n\n; --- Abre sozinho como ADMINISTRADOR (jogos em modo admin ignoram scripts comuns) ---\nif !A_IsAdmin {\n    try {\n        Run '*RunAs \"' A_AhkPath '\" /restart \"' A_ScriptFullPath '\"'\n        ExitApp\n    }\n}\n\n; --- Mostra qualquer erro em vez de falhar em silêncio ---\nOnError(ShowErr)\nShowErr(e, mode) {\n    global Playing\n    Playing := false\n    ToolTip\n    MsgBox \"ERRO no script:`n`n\" e.Message \"`n`nLinha: \" e.Line \"`nArquivo: \" e.File, \"Piano - erro\"\n    return 1\n}\n\n; ============================================================\n;  Virtual Piano - Player por NOMES DE NOTAS com DURAÇÃO (AHK v2)  -  versão 8.1 (ANTI-BUG, final corrigido)\n;  F1 = Tocar | F2 = Parar | F3 = Pausar/Continuar | F4 = Teste | Esc = Sair\n;\n;  Cifra gerada do modelo - motor v8.1 legato (DurFrac 1.0)\n;  814 notas -> 774 teclas (mesma tecla no mesmo instante vira uma so), 465 grupos, ate 6 teclas juntas.\n;  Final: o ultimo acorde soa a duracao escrita (v8.1).\n;\n;  v8.1: o ultimo acorde (3 + X juntos, 1,4 s) era cortado em 80% e o script soltava tudo logo depois,\n;   o que parecia travar e acabar. Agora o final soa a duracao escrita e espera 300 ms antes de soltar.\n;  v8 (ANTI-BUG) - feito comparando o motor do CLOSER (funciona) com o do INTERSTELLAR v7 (travava):\n;   O que o v7 tinha de diferente do CLOSER: notas seguradas por até 15 s (até 12 teclas apertadas juntas, o CLOSER\n;   chega a 5), tempo de espera calibrado, prioridade AboveNormal, ajustes de acessibilidade/energia do Windows.\n;   Quando o jogo engasga (muitas teclas apertadas = muito áudio), ele congela e depois processa TUDO de uma vez,\n;   que é o que parece \"o script para e pula tudo\". Por isso o v8:\n;   - volta ao relógio e à espera do CLOSER (limiar de 18 ms, prioridade High) e deixa os \"conserta-Windows\" DESLIGADOS\n;     (FixSticky, FixThrottle) - ligue um por vez só se precisar;\n;   - limita as teclas apertadas AO MESMO TEMPO (MaxHeldKeys) e o tempo de cada nota (MaxHoldMs), como no CLOSER;\n;   - nunca aperta dois grupos de notas colados (MinGroupGap): se atrasar, espaça em vez de soltar tudo de uma vez;\n;   - confere a agenda (CheckOrder) e escreve no log, a cada 10 s, atraso e teclas seguradas.\n;\n;  v7 (travadas \"com o tempo\": tecla parada, congela e volta comendo notas):\n;   - Windows: desliga o modo de economia/eficiência para este script (ele pode atrasar o relógio sem avisar),\n;     usa prioridade AboveNormal (High + espera ativa pode roubar CPU do jogo) e mede a resolução real do Sleep.\n;   - Teclas de Aderência: 5x Shift (usado nos sustenidos) pode abrir a janela do Windows, tirar o foco do jogo\n;     e \"congelar\" tudo. O script desliga esse atalho durante a execução e restaura ao sair.\n;   - Log em memória (gravar em disco no meio da música pode travar): só vai para piano_log.txt no fim/F2.\n;   - Depois de uma TRAVADA (> MaxLate) o relógio recomeça dali e TODAS as notas são tocadas (antes cortava).\n;   - Barra de progresso desligada por padrão (ToolTip pode travar com jogo em tela cheia).\n;   - UseSendInput: troca o modo de envio das teclas, se o log mostrar \"envio lento\".\n;\n;  v6 (para músicas MUITO densas, tipo \"Rush\"):\n;   - KeyGap ADAPTATIVO: se o acorde não cabe até o próximo grupo, o script aperta o espaço entre as\n;     teclas (até MinKeyGap) em vez de jogar nota fora. Só corta nota se nem assim couber.\n;   - LateSkip: se o script já está atrasado, o acorde seguinte sai só com as notas principais\n;     (a mais aguda e a mais grave) em vez de empilhar atraso.\n;   - StartAtSec: começa de um ponto da música (para testar só um trecho). ShowProgress: tempo na tela.\n;   - MaxHoldMs: nenhuma tecla fica presa mais que isso. Soltar tudo ao fechar o script.\n;   - O log mostra o custo médio de cada tecla enviada (compare com SendCost e ajuste ao seu PC/jogo).\n;\n;  v5: limite de densidade (MaxChord, MaxKeysPerSec) e MinSameKeyGap, para músicas muito cheias.\n;\n;  v4 (notas \"aceleradas\"): as pausas curtas (entre as teclas de um acorde) usavam Sleep, que no Windows\n;   pode dormir ~15 ms em vez de 8. Um acorde de 5 notas passava de 90 ms, o script atrasava e depois\n;   soltava as notas seguintes coladas (\"aceleradas\"). Agora toda espera curta é de PRECISÃO (relógio de\n;   alta resolução), e o acorde é centralizado na batida (começa um pouco antes, ver CenterChords).\n;   Os tempos da cifra seguem o JSON (relativos à primeira nota).\n;\n;  O QUE MUDOU na v3 (motivo de faltar nota na anterior):\n;   - Cada nota agora é SEGURADA pelo tempo real do MIDI e solta na hora certa (antes eram só 70 ms\n;     para todas, então o baixo e as notas longas sumiam).\n;   - Relógio de alta precisão (QueryPerformanceCounter) e agenda ABSOLUTA: cada tecla é apertada/solta\n;     no instante exato; nada é \"engolido\" ou adiado por limite de teclas.\n;   - Tempo igual ao do MIDI (TimeScale 1.0). Acordes saem quase juntos (KeyGap ms entre teclas).\n;\n;  Sintaxe da cifra:\n;    A2/300      = nota A2 segurada por 300 ms        G#4  = sustenido (Shift + tecla)\n;    [A2/640E5/160] = acorde; cada nota com a sua duração (ms)\n;    ~308        = espera até o PRÓXIMO grupo de notas, em ms (tempo exato do arquivo)\n;    linha \"!pause texto\" = pausa até apertar F3\n; ============================================================\n\nTimeScale    := 1.0    ; 1.0 = velocidade original do MIDI | 1.2 = 20% mais lento\nUseDuration  := true   ; true = segura cada nota pela duração do MIDI | false = toque curto (HoldMs)\nDurFrac      := 1.0    ; fração da duração: 1.0 = igual ao MIDI | 0.8 = notas um pouco mais curtas\nHoldMs       := 70     ; (só se UseDuration := false) tempo que cada tecla fica apertada\nMinHold      := 40     ; nenhuma nota fica menos que isso apertada (o jogo precisa \"ver\" a tecla)\nRetriggerGap := 40     ; mínimo entre SOLTAR uma tecla e apertar a MESMA de novo\nKeyGap       := 8      ; ms entre as teclas de um acorde (se o jogo \"comer\" notas do acorde: tente 8 a 12)\nShiftGap     := 8      ; atraso ao redor do Shift (sustenidos)\nMaxLate      := 100    ; se travar mais que isso (ms): o relógio recomeça dali e TODAS as notas são tocadas\nMinKeyGap    := 1      ; menor espaço entre as teclas de um acorde quando o tempo aperta (ms)\nSendCost     := 1.5    ; custo estimado de cada tecla enviada (ms) - o log mostra o valor real medido\nLateSkip     := 0      ; atrasado mais que isso (ms): o acorde sai só com as notas principais | 0 = nunca corta\nMaxHoldMs    := 4000   ; nenhuma tecla fica apertada mais que isso (ms)\nStartAtSec   := 0      ; começa a tocar deste ponto da música (segundos), para testar um trecho\nShowProgress := false  ; mostra o tempo na tela enquanto toca (ToolTip pode travar com jogo em tela cheia)\nPrio         := \"High\"   ; prioridade do script (igual ao CLOSER, que funciona)\nUseSendInput := false  ; true = envia as teclas com SendInput (teste se o log mostrar \"envio lento\" ou custo alto)\nStallLog     := 40     ; registra no log todo envio de acorde mais lento que isso (ms)\nFixSticky    := false  ; true = desliga o atalho de Teclas de Aderência enquanto toca (5x Shift abre uma janela do Windows)\nFixThrottle  := false  ; true = pede ao Windows para não \"economizar\" este script\nMaxHeldKeys  := 20     ; no máximo N teclas apertadas AO MESMO TEMPO: acima disso solta as mais antigas | 0 = sem limite\nMinGroupGap  := 25     ; nunca aperta dois grupos de notas com menos que isso (ms) de intervalo real | 0 = desligado\nMaxKeysPerSec := 25   ; limite de teclas por segundo (janela de 1 s) | 0 = sem limite | se o jogo comer nota: 20-25\nMaxChord     := 0     ; máximo de teclas por acorde | 0 = sem limite\nMinSameKeyGap := 0    ; a MESMA tecla repetida em menos que isso (ms) é pulada | 0 = toca todas\nCenterChords := false  ; true = o acorde começa um pouco ANTES, para o meio dele cair na batida\nCountdown    := 3      ; segundos de espera ao apertar F1 (para focar o jogo)\nDebugLog     := true   ; grava piano_log.txt (atrasos)\n\nPlaying := false\nPaused  := false\nHeld    := Map()       ; teclas físicas apertadas agora\nLogBuf  := \"\"          ; log em memória (vai para o disco só no fim)\nSleepRes := 1.0        ; resolução real do Sleep (medida ao tocar)\nSavedAccess := []      ; configurações de acessibilidade originais (restauradas ao sair)\n\nSheet := \"\n(\n[D3/826D4/826F#4/3028A4/5505D5/8394]~826[D3/275D4/138]~138C#4/138~138[A3/550D4/138]~138C#4/138~138D4/138~138C#4/138~138[A3/550D4/275]~275\nE4/275~275[D3/826F#4/963]~826[D3/275F#4/413]~138E4/138~138[A3/550F#4/413]~138E4/138~138F#4/550~138E4/138~138\n[A3/550F#4/2752]~275G4/275~275[D3/826A4/1239]~826D3/275~275[A3/550A4/550]~138B4/138~138A4/550~275[A3/550G4/138]~138\nA4/1789~138G4/138~138F#4/1239~138[D3/826F#4/1789]~826D3/275~275[A3/550A4/550]~275B4/138~138A4/275~138\n[A3/550G4/275]~275A4/138~138G4/138~138[D3/826F#4/826A4/2202D5/4128]~275F#4/826~550[D3/275F#4/826]~275[A3/550F#4/2202]~550[A3/550A4/2477]~550\n[D3/826F#4/1927]~826D3/275~275A3/550~275D4/550~275A3/550~275F#4/275~275[E3/826G4/4679B4/6330E5/6330]~826[E3/275F#4/275]~275\n[B3/550E4/550]~550B3/550~550E3/826~826E3/275~275B3/550~550B3/550~550[E3/826G4/826]~275G4/826~550\n[E3/275G4/826]~275[B3/550G4/826]~550[B3/550A4/550]~550[A2/826C#5/2064E5/2064A5/2064]~826A2/275~275[E3/550A4/275]~275A4/550~275E3/550~275\nG#4/275~275[D3/826F#4/1651A4/4128D5/4128]~826[D3/275G4/275]~275[A3/550F#4/3028]~550A3/550~550D3/826~826D3/275~275A3/550~550\nA3/550~550[D3/826F#4/826A4/2202D5/4128]~275F#4/826~550[D3/275F#4/826]~275[A3/550F#4/2202]~550[A3/550A4/2477]~550[D3/826F#4/1927]~826D3/275~275\nA3/550~275D4/550~275A3/550~275F#4/275~275[E3/826G4/4679B4/6330E5/6330]~826[E3/275F#4/275]~275[B3/550E4/550]~550B3/550~550\nE3/826~826E3/275~275B3/550~550B3/550~550[E3/826G4/826]~275G4/826~550[E3/275G4/826]~275[B3/550G4/826]~550\n[B3/550A4/550]~550[A2/826C#5/2064E5/2064A5/2064]~826A2/275~275[E3/550A4/275]~275A4/550~275E3/550~275G#4/275~275[D3/826F#4/1651A4/4128D5/4128]~826\n[D3/275G4/275]~275[A3/550F#4/3028]~550A3/550~550D3/826~826D3/275~275A3/550~550A3/550~550[D#3/826G4/826A#4/2202D#5/4128]~550\nG4/550~275[D#3/275G4/826]~275[A#3/550G4/2202]~550[A#3/550A#4/2477]~550[D#3/826G4/1927]~826D#3/275~275A#3/550~275D#4/550~275\nA#3/550~275G4/275~275[F3/826G#4/4679C5/6330F5/6330]~826[F3/275G4/275]~275[C4/550F4/550]~550C4/550~550F3/826~826F3/275~275\nC4/550~550C4/550~550[F3/826G#4/826]~275G#4/826~550[F3/275G#4/826]~275[C4/550G#4/826]~550[C4/550A#4/550]~550[A#2/4128D4/4128F4/4128G#4/4128A#4/4128D5/1101]~1101\nD5/1101~1101D#5/1101~1101F5/1101~1101[D#3/826G4/6330A#4/6330D#5/550]~275D#5/550~275D#5/550~275[D#3/275D#5/826]~275[A#3/550D#5/4817]~550\n[A#3/550G5/550]~550[D#3/826D5/275]~275D5/275~275D5/275~275[D#3/275D5/275]~275[A#3/550D5/550]~550[A#3/550F5/550]~550[D#3/826C5/275]~275\nC5/275~275C5/275~275[D#3/275C5/275]~275[A#3/550D#5/826]~413D5/413~138A#3/550~275C5/275~275[A#2/826D4/8394F4/8394G#4/8394A#4/6881]~826\nA#2/275~275F3/550~550F3/550~550[A#2/826D5/275]~275D5/275~275D5/275~275[A#2/275D5/275]~275[F3/550D5/550]~550\n[F3/550F5/550]~550[A#2/826C5/275]~275C5/275~275C5/275~275[A#2/275C5/275]~275[F3/550C5/550]~550[F3/550D#5/550]~550[A#2/826A#4/550]~275\nA#4/550~275A#4/550~275[A#2/275A#4/963]~275[F3/550F5/413]~413D#5/413~138F3/550~275D5/275~275[D#3/826G4/2202A#4/2202D#5/2202]~826\nD#3/275~275A#3/550~550A#3/550~550[D#3/826G4/6330A#4/6330D#5/550]~275D#5/550~275D#5/550~275[D#3/275D#5/826]~275[A#3/550D#5/4817]~550\n[A#3/550G5/550]~550[D#3/826D5/275]~275D5/275~275D5/275~275[D#3/275D5/275]~275[A#3/550D5/550]~550[A#3/550F5/550]~550[D#3/826C5/275]~275\nC5/275~275C5/275~275[D#3/275C5/275]~275[A#3/550D#5/826]~413D5/413~138A#3/550~275C5/275~275[A#2/826D4/8394F4/8394G#4/8394A#4/6881]~826\nA#2/275~275F3/550~550F3/550~550[A#2/826D5/275]~275D5/275~275D5/275~275[A#2/275D5/275]~275[F3/550D5/550]~550\n[F3/550F5/550]~550[A#2/826C5/275]~275C5/275~275C5/275~275[A#2/275C5/275]~275[F3/550C5/550]~550[F3/550D#5/550]~550[A#2/826A#4/550]~275\nA#4/550~275A#4/550~275[A#2/275A#4/963]~275[F3/550F5/413]~413D#5/413~138F3/550~275D5/275~275[D#3/826G4/4128A#4/4128D#5/4128]~826\nD#3/275~275A#3/550~550A#3/550~550D#3/826~826D#3/275~275A#3/550~550A#3/550~550[D3/826F#4/4128A4/4128D5/4128]~826\nD3/275~275A3/550~550A3/550~550D3/826~826D3/275~275A3/550~550A3/550~550[D3/826F#4/826A4/2202D5/4128]~275\nF#4/826~550[D3/275F#4/826]~275[A3/550F#4/2202]~550[A3/550A4/2477]~550[D3/826F#4/1927]~826D3/275~275A3/550~275D4/550~275\nA3/550~275F#4/275~275[E3/826G4/4679B4/6330E5/6330]~826[E3/275F#4/275]~275[B3/550E4/550]~550B3/550~550E3/826~826E3/275~275\nB3/550~550B3/550~550[E3/826G4/826]~275G4/826~550[E3/275G4/826]~275[B3/550G4/826]~550[B3/550A4/550]~550[A2/826C#5/2064E5/2064A5/2064]~826\nA2/275~275[E3/550A4/275]~275A4/550~275E3/550~275G#4/275~275[D3/826F#4/1651A4/4128D5/4128]~826[D3/275G4/275]~275[A3/550F#4/3028]~550\nA3/550~550D3/826~826D3/275~275A3/550~550A3/550~550[D3/826F#4/826A4/2202D5/4128]~275F#4/826~550[D3/275F#4/826]~275\n[A3/550F#4/2202]~550[A3/550A4/2477]~550[D3/826F#4/1927]~826D3/275~275A3/550~275D4/550~275A3/550~275F#4/275~275\n[E3/826G4/4679B4/6330E5/6330]~826[E3/275F#4/275]~275[B3/550E4/550]~550B3/550~550E3/826~826E3/275~275B3/550~550B3/550~550\n[E3/826G4/826]~275G4/826~550[E3/275G4/826]~275[B3/550G4/826]~550[B3/550A4/550]~550[A2/4128C#4/4128E4/4128G4/4128B4/4128C#5/1101]~1101C#5/1101~1101D5/1101~1101\nE5/1101~1101[D3/826F#4/6330A4/6330D5/550]~275D5/550~275D5/550~275[D3/275D5/826]~275[A3/550D5/4817]~550[A3/550F#5/550]~550[D3/826C#5/275]~275\nC#5/275~275C#5/275~275[D3/275C#5/275]~275[A3/550C#5/550]~550[A3/550E5/550]~550[D3/826B4/275]~275B4/275~275B4/275~275\n[D3/275B4/275]~275[A3/550D5/826]~413C#5/413~138A3/550~275B4/275~275[A2/826G4/2064C#5/2477E5/4404A5/8394]~826A2/275~275E3/550~550\nE3/550~550[A2/826C#5/550]~275C#5/550~275C#5/550~275[A2/275C#5/826]~275[E3/550C#5/5092]~550[E3/550E5/4266]~550[A2/826B4/275]~275\nB4/275~275B4/275~275[A2/275B4/275]~275[E3/550B4/550]~550[E3/550D5/550]~550[A2/826A4/275]~275A4/275~275A4/275~275\n[A2/275A4/275]~275[E3/550E5/688]~413D5/413~138E3/550~275C#5/275~275[D3/826F#4/1101A4/1101D5/2064]~826D3/275~275[A#3/550F#4/1101A#4/1101D5/1101]~550\nA#3/550~550[D#3/826G4/6330A#4/6330D#5/550]~275D#5/550~275D#5/550~275[D#3/275D#5/826]~275[A#3/550D#5/4817]~550[A#3/550G5/550]~550[D#3/826D5/275]~275\nD5/275~275D5/275~275[D#3/275D5/275]~275[A#3/550D5/550]~550[A#3/550F5/550]~550[D#3/826C5/275]~275C5/275~275C5/275~275\n[D#3/275C5/275]~275[A#3/550D#5/826]~413D5/413~138A#3/550~275C5/275~275[A#2/826D4/6330F4/6330G#4/6330A#4/6330]~826A#2/275~275F3/550~550\nF3/550~550[A#2/826D5/275]~275D5/275~275D5/275~275[A#2/275D5/275]~275[F3/550D5/550]~550[F3/550F5/550]~550[A#2/826C5/275]~275\nC5/275~275C5/275~275[A#2/275C5/275]~275[F3/550C5/550]~550[F3/550D#5/550]~550[A#2/826D4/2064F4/2064G#4/2064A#4/550]~275A#4/550~275A#4/550~275\n[A#2/275A#4/1239]~275[F3/550F5/413]~413D#5/413~138F3/550~275D5/275~275[D#3/826G4/2064A#4/2064D#5/2064]~826D#3/275~275A#3/550~550\nA#3/550~550[D#3/826G4/6330A#4/6330D#5/550]~275D#5/550~275D#5/550~275[D#3/275D#5/826]~275[A#3/550D#5/4817]~550[A#3/550G5/550]~550[D#3/826D5/275]~275\nD5/275~275D5/275~275[D#3/275D5/275]~275[A#3/550D5/550]~550[A#3/550F5/550]~550[D#3/826C5/275]~275C5/275~275C5/275~275\n[D#3/275C5/275]~275[A#3/550D#5/826]~413D5/413~138A#3/550~275C5/275~275[A#2/826D4/6330F4/6330G#4/6330A#4/6330]~826A#2/275~275F3/550~550\nF3/550~550[A#2/826D5/275]~275D5/275~275D5/275~275[A#2/275D5/275]~275[F3/550D5/550]~550[F3/550F5/550]~550[A#2/826C5/275]~275\nC5/275~275C5/275~275[A#2/275C5/275]~275[F3/550C5/550]~550[F3/550D#5/550]~550[A#2/4128D4/4128F4/4128G#4/4128A#4/550]~275A#4/550~275A#4/550~275\nA#4/3303~275F5/1101~1101G5/1101~1101F5/1101~1101[D#3/826G4/2064A#4/2064D#5/2064]~826D#3/275~275A#3/550~550A#3/550~550\n[D#3/826G4/2064A#4/2064D5/2064D#5/2064]~826D#3/275~275A#3/550~550A#3/550~550[D#3/826G4/2064C5/2064D#5/2064]~826D#3/275~275A#3/550~550A#3/550~550\n[D#3/2064G4/2064A#4/2064D#5/2064]\n)\"\n\nSetKeyDelay -1, -1\nProcessSetPriority Prio\nDllCall(\"winmm\\timeBeginPeriod\", \"UInt\", 1)        ; Sleep com precisão de ~1 ms\nOnExit((*) => DllCall(\"winmm\\timeEndPeriod\", \"UInt\", 1))\nOnExit((*) => ReleaseAll())                           ; nunca deixa tecla presa ao fechar\nOnExit((*) => FlushLog())\nOnExit((*) => RestoreAccess())\nif FixThrottle\n    NoThrottle()                                      ; Windows não pode \"economizar\" este script\nif FixSticky\n    NoStickyPopup()                                   ; 5x Shift não abre a janela de Teclas de Aderência\n\nWhiteKeys := \"1234567890qwertyuiopasdfghjklzxcvbnm\"   ; C2 ... C7 (teclas brancas)\n\nQPF := 1.0\nf := 0\nDllCall(\"QueryPerformanceFrequency\", \"Int64*\", &f)\nQPF := f / 1000.0                                      ; contagens por milissegundo\n\n; Relógio de alta precisão (ms)\nNowMs() {\n    global QPF\n    c := 0\n    DllCall(\"QueryPerformanceCounter\", \"Int64*\", &c)\n    return c / QPF\n}\n\n; Mede quanto o Sleep 1 realmente dorme neste PC agora (1-2 ms = ótimo | ~15 ms = Windows com timer lento)\nCalibrateSleep() {\n    global SleepRes\n    t0 := NowMs()\n    Loop 8\n        Sleep 1\n    SleepRes := Min(Max((NowMs() - t0) / 8, 0.5), 20)\n}\n\n; Espera curta e EXATA (ms). Dorme enquanto dá e só \"gira\" nos últimos ms (gasta menos CPU do jogo).\nPreciseWait(ms) {\n    global SleepRes\n    target := NowMs() + ms\n    while (target - NowMs() > 0) {\n        if (target - NowMs() > 18)\n            Sleep 1\n        else\n            Sleep -1                       ; não dorme, só deixa F2/F3 funcionarem\n    }\n}\n\n; Impede o modo de economia/eficiência do Windows de atrasar este script (causa comum de travadas com o tempo)\nNoThrottle() {\n    buf := Buffer(12, 0)\n    NumPut(\"UInt\", 1, buf, 0)              ; Version\n    NumPut(\"UInt\", 5, buf, 4)              ; ControlMask: EXECUTION_SPEED (1) + IGNORE_TIMER_RESOLUTION (4)\n    NumPut(\"UInt\", 0, buf, 8)              ; StateMask 0 = sem economia\n    try DllCall(\"SetProcessInformation\", \"Ptr\", DllCall(\"GetCurrentProcess\", \"Ptr\"), \"Int\", 4, \"Ptr\", buf, \"UInt\", 12)\n}\n\n; Desliga (só enquanto o script roda) os atalhos de Teclas de Aderência / Filtro / Alternância.\n; Apertar Shift 5x seguidas abre uma janela do Windows que tira o foco do jogo e congela as teclas.\nNoStickyPopup() {\n    global SavedAccess\n    for spec in [[0x3A, 0x3B, 8], [0x32, 0x33, 24], [0x34, 0x35, 8]] {\n        gcode := spec[1]\n        scode := spec[2]\n        sz := spec[3]\n        buf := Buffer(sz, 0)\n        NumPut(\"UInt\", sz, buf, 0)\n        if !DllCall(\"SystemParametersInfo\", \"UInt\", gcode, \"UInt\", sz, \"Ptr\", buf, \"UInt\", 0)\n            continue\n        orig := Buffer(sz, 0)\n        DllCall(\"RtlMoveMemory\", \"Ptr\", orig, \"Ptr\", buf, \"UPtr\", sz)\n        flags := NumGet(buf, 4, \"UInt\")\n        NumPut(\"UInt\", flags & ~0x4 & ~0x8, buf, 4)    ; sem atalho (HOTKEYACTIVE) e sem confirmação\n        DllCall(\"SystemParametersInfo\", \"UInt\", scode, \"UInt\", sz, \"Ptr\", buf, \"UInt\", 0)\n        SavedAccess.Push({scode: scode, sz: sz, buf: orig})\n    }\n}\n\nRestoreAccess() {\n    global SavedAccess\n    for it in SavedAccess\n        DllCall(\"SystemParametersInfo\", \"UInt\", it.scode, \"UInt\", it.sz, \"Ptr\", it.buf, \"UInt\", 0)\n}\n\n; Log em memória (gravar em disco no meio da música pode travar)\nLogMsg(msg) {\n    global LogBuf, DebugLog\n    if (DebugLog && StrLen(LogBuf) \u003c 300000)\n        LogBuf .= msg \"`n\"\n}\n\nFlushLog() {\n    global LogBuf, DebugLog\n    if (DebugLog && LogBuf != \"\") {\n        try FileAppend LogBuf, A_ScriptDir \"\\piano_log.txt\"\n        LogBuf := \"\"\n    }\n}\n\n; Envio de tecla (SendEvent ou SendInput, conforme UseSendInput)\nSnd(str) {\n    global UseSendInput\n    if UseSendInput\n        SendInput str\n    else\n        SendEvent str\n}\n\n; ---------- Nome da nota -> tecla ----------\n; Retorna a tecla (\"6\", \"f\"...) ou \"+o\" (Shift + o) para sustenidos. \"\" se estiver fora do piano.\nNoteToSpec(letter, sharp, oct) {\n    global WhiteKeys\n    ; 88 teclas: fora de C2..C7 usa Ctrl (A0..B1 = Ctrl+1..t | C#7..C8 = Ctrl+y..j)\n    p := 12 * (oct + 1) + [0, 2, 4, 5, 7, 9, 11][InStr(\"CDEFGAB\", letter)] + (sharp ? 1 : 0)\n    if (p >= 21 && p \u003c 36)\n        return \"^\" SubStr(\"1234567890qwert\", p - 20, 1)\n    if (p > 96 && p \u003c= 108)\n        return \"^\" SubStr(\"yuiopasdfghj\", p - 96, 1)\n    idx := (oct - 2) * 7 + (InStr(\"CDEFGAB\", letter) - 1)\n    shift := false\n    if (sharp) {\n        if (letter = \"E\" || letter = \"B\")\n            idx += 1                      ; E# = F, B# = C da próxima oitava\n        else\n            shift := true\n    }\n    if (idx \u003c 0 || idx >= StrLen(WhiteKeys))\n        return \"\"\n    k := SubStr(WhiteKeys, idx + 1, 1)\n    return shift ? \"+\" k : k\n}\n\n; Tecla \"pura\" de um spec (\"+o\" -> \"o\")\nRawKey(spec) {\n    return (SubStr(spec, 1, 1) = \"+\" || SubStr(spec, 1, 1) = \"^\") ? SubStr(spec, 2) : spec\n}\n\n; Lê uma nota (ex: \"A2\", \"G#4\", \"F#2/640\") em str na posição pos.\n; &len = tamanho lido (0 se não for nota) | &dur = duração em ms (0 se não informada)\nParseNote(str, pos, &len, &dur) {\n    len := 0\n    dur := 0\n    c := SubStr(str, pos, 1)\n    if !(c ~= \"^[A-G]$\")\n        return \"\"\n    p := pos + 1\n    sharp := false\n    if (SubStr(str, p, 1) = \"#\") {\n        sharp := true\n        p++\n    }\n    d := SubStr(str, p, 1)\n    if !(d ~= \"^[0-9]$\")\n        return \"\"\n    p++\n    if (SubStr(str, p, 1) = \"/\") {\n        q := p + 1\n        num := \"\"\n        while (SubStr(str, q, 1) ~= \"^\\d$\") {\n            num .= SubStr(str, q, 1)\n            q++\n        }\n        if (num != \"\") {\n            dur := Integer(num)\n            p := q\n        }\n    }\n    len := p - pos\n    return NoteToSpec(c, sharp, Integer(d))\n}\n\n; ---------- Cifra -> lista de grupos de notas com o instante de cada um ----------\nParseSheet() {\n    global Sheet, TimeScale\n    onsets := []\n    t := 0.0\n    for line in StrSplit(Sheet, \"`n\", \"`r\") {\n        line := Trim(line)\n        if (line = \"\" || SubStr(line, 1, 3) = \"***\")\n            continue\n        if (SubStr(line, 1, 6) = \"!pause\") {\n            onsets.Push({t: t, pause: Trim(SubStr(line, 7)), notes: []})\n            continue\n        }\n        i := 1\n        n := StrLen(line)\n        while (i \u003c= n) {\n            c := SubStr(line, i, 1)\n            if (c = \"~\") {                          ; ~ms = espera até o próximo grupo\n                j := i + 1\n                num := \"\"\n                while (j \u003c= n && SubStr(line, j, 1) ~= \"^\\d$\") {\n                    num .= SubStr(line, j, 1)\n                    j++\n                }\n                if (num != \"\")\n                    t += Integer(num) * TimeScale\n                i := j\n                continue\n            }\n            notes := []\n            if (c = \"[\") {                          ; acorde\n                j := InStr(line, \"]\", , i)\n                if (!j) {\n                    i++\n                    continue\n                }\n                inner := SubStr(line, i + 1, j - i - 1)\n                p := 1\n                while (p \u003c= StrLen(inner)) {\n                    s := ParseNote(inner, p, &len, &dur)\n                    if (len = 0) {\n                        p++\n                        continue\n                    }\n                    if (s != \"\")\n                        notes.Push({spec: s, dur: dur})\n                    p += len\n                }\n                i := j + 1\n            } else {                                ; nota solta\n                s := ParseNote(line, i, &len, &dur)\n                if (len = 0) {\n                    i++\n                    continue\n                }\n                if (s != \"\")\n                    notes.Push({spec: s, dur: dur})\n                i += len\n            }\n            if (notes.Length)\n                onsets.Push({t: t, pause: \"\", notes: notes})\n        }\n    }\n    return onsets\n}\n\n; Ordena por tempo (soltar antes de apertar no mesmo instante). Insertion sort: a lista já é quase ordenada.\nActBefore(x, y) {\n    if (x.t != y.t)\n        return x.t \u003c y.t\n    return (x.d = 0 && y.d = 1)\n}\nSortActs(arr) {\n    Loop arr.Length - 1 {\n        i := A_Index + 1\n        x := arr[i]\n        j := i - 1\n        while (j >= 1 && ActBefore(x, arr[j])) {\n            arr[j + 1] := arr[j]\n            j--\n        }\n        arr[j + 1] := x\n    }\n}\n\n; Altura da nota para ordenar (sustenido fica meio passo acima da tecla branca)\nSpecPitch(spec) {\n    global WhiteKeys\n    if (SubStr(spec, 1, 1) = \"^\") {      ; Ctrl: graves antes de tudo, agudas depois de tudo\n        i := InStr(\"1234567890qwert\", SubStr(spec, 2), true)\n        return i ? i - 20 : 100 + InStr(\"yuiopasdfghj\", SubStr(spec, 2), true)\n    }\n    sh := (SubStr(spec, 1, 1) = \"+\")\n    k := sh ? SubStr(spec, 2) : spec\n    return InStr(WhiteKeys, k) + (sh ? 0.5 : 0)\n}\n\n; Escolhe no máximo lim notas do grupo: a mais AGUDA (melodia), a mais GRAVE (baixo), depois as mais LONGAS.\n; Devolve na ordem original (grave -> agudo).\nPickNotes(cand, lim) {\n    n := cand.Length\n    if (n \u003c= lim)\n        return cand\n    top := 1\n    bot := 1\n    Loop n {\n        i := A_Index\n        if (cand[i].pitch > cand[top].pitch)\n            top := i\n        if (cand[i].pitch \u003c cand[bot].pitch)\n            bot := i\n    }\n    taken := Map()\n    taken[top] := true\n    cnt := 1\n    if (lim >= 2 && bot != top) {\n        taken[bot] := true\n        cnt := 2\n    }\n    while (cnt \u003c lim) {\n        best := 0\n        Loop n {\n            i := A_Index\n            if taken.Has(i)\n                continue\n            if (best = 0 || cand[i].dur > cand[best].dur || (cand[i].dur = cand[best].dur && cand[i].pitch > cand[best].pitch))\n                best := i\n        }\n        if (best = 0)\n            break\n        taken[best] := true\n        cnt += 1\n    }\n    result := []\n    for i, nt in cand {\n        if taken.Has(i)\n            result.Push(nt)\n    }\n    return result\n}\n\n; ---------- Agenda: cada tecla apertada e solta no instante exato ----------\nBuildActions(onsets) {\n    global UseDuration, DurFrac, HoldMs, MinHold, RetriggerGap, TimeScale, CenterChords, KeyGap, ShiftGap, MinSameKeyGap, MaxKeysPerSec, MaxChord, MinKeyGap, SendCost, MaxHoldMs\n    lastNote := Map()                        ; tecla física -> última nota que a usou\n    all := []\n    recent := []                             ; teclas tocadas por grupo (para o limite por segundo)\n    for oi, o in onsets {\n        ; 1) candidatas: tira repetição rápida da mesma tecla e duplicatas do mesmo instante\n        seen := Map()\n        cand := []\n        for nt in o.notes {\n            r := RawKey(nt.spec)\n            if (MinSameKeyGap > 0 && lastNote.Has(r) && o.t - lastNote[r].t \u003c MinSameKeyGap)\n                continue\n            if seen.Has(r) {                 ; mesma tecla duas vezes no mesmo instante: vale a mais longa\n                if (nt.dur > seen[r].dur)\n                    seen[r].dur := nt.dur\n                continue\n            }\n            nt.raw := r\n            nt.pitch := SpecPitch(nt.spec)\n            seen[r] := nt\n            cand.Push(nt)\n        }\n        ; 2) limites de densidade: tamanho do acorde, tempo até o próximo grupo e teclas por segundo\n        lim := (MaxChord > 0) ? MaxChord : 99\n        if (oi \u003c onsets.Length) {\n            gap := onsets[oi + 1].t - o.t\n            lim := Min(lim, Max(1, 1 + Floor((0.7 * gap - 2 * ShiftGap) / (MinKeyGap + SendCost))))\n        }\n        if (MaxKeysPerSec > 0) {\n            used := 0\n            k := recent.Length\n            while (k >= 1 && recent[k].t > o.t - 1000) {\n                used += recent[k].c\n                k--\n            }\n            lim := Min(lim, Max(1, MaxKeysPerSec - used))\n        }\n        keep := PickNotes(cand, lim)\n        recent.Push({t: o.t, c: keep.Length})\n        ; espaço entre as teclas deste acorde: o desejado (KeyGap) ou menor, se o tempo até o próximo grupo apertar\n        nb := 0\n        for nt in keep {\n            if (SubStr(nt.spec, 1, 1) = \"+\")\n                nb += 1\n        }\n        sg := nb ? 2 * ShiftGap : 0\n        for nt in keep {\n            if (SubStr(nt.spec, 1, 1) = \"^\") {\n                sg += 2 * ShiftGap\n                break\n            }\n        }\n        kg := KeyGap\n        if (keep.Length > 1 && oi \u003c onsets.Length) {\n            room := 0.7 * (onsets[oi + 1].t - o.t) - sg\n            if ((keep.Length - 1) * (kg + SendCost) > room)\n                kg := Max(MinKeyGap, room / (keep.Length - 1) - SendCost)\n        }\n        o.kg := kg\n        o.cost := (keep.Length > 1 ? (keep.Length - 1) * (kg + SendCost) : 0) + sg\n        for nt in keep {\n            nt.t := o.t\n            nt.next := 1e12\n            if lastNote.Has(nt.raw)\n                lastNote[nt.raw].next := o.t     ; a nota anterior dessa tecla precisa soltar antes daqui\n            lastNote[nt.raw] := nt\n            all.Push(nt)\n        }\n        o.notes := keep\n    }\n    lastT := onsets[onsets.Length].t         ; o último acorde da música (o final)\n    for nt in all {\n        if (UseDuration && nt.dur > 0)\n            h := nt.dur * TimeScale * DurFrac\n        else\n            h := HoldMs\n        h := Min(Max(h, MinHold), MaxHoldMs)\n        if (nt.t >= lastT && nt.next = 1e12) {      ; último acorde: soa a duração inteira escrita, sem corte\n            h := (nt.dur > 0) ? nt.dur * TimeScale : h\n            h := Max(h, 300)\n        }\n        off := nt.t + h\n        off := Min(off, nt.next - RetriggerGap)\n        off := Max(off, nt.t + 20)\n        off := Min(off, nt.next - 3)\n        nt.off := off\n    }\n    acts := []\n    for o in onsets {\n        lead := 0\n        if (CenterChords && o.notes.Length > 1)\n            lead := Min(o.cost / 2, RetriggerGap - 5)\n        acts.Push({t: o.t - lead, d: 1, o: o, k: \"\"})\n        for nt in o.notes\n            acts.Push({t: nt.off, d: 0, o: \"\", k: nt.raw})\n    }\n    SortActs(acts)\n    return acts\n}\n\n; ---------- Teclas ----------\nDownKey(k) {\n    global Held\n    if Held.Has(k) {                         ; já estava apertada: solta antes\n        Snd \"{\" k \" up}\"\n        PreciseWait(2)\n    }\n    Snd \"{\" k \" down}\"\n    Held[k] := NowMs()                       ; hora em que apertou (para soltar a mais antiga)\n}\n\nKeyUp(k) {\n    global Held\n    if !Held.Has(k)\n        return\n    Snd \"{\" k \" up}\"\n    Held.Delete(k)\n}\n\n; Solta a tecla apertada há mais tempo\nReleaseOldest() {\n    global Held\n    oldest := \"\"\n    t0 := 1.0e18\n    for k, tm in Held {\n        if (tm \u003c t0) {\n            t0 := tm\n            oldest := k\n        }\n    }\n    if (oldest != \"\") {\n        Snd \"{\" oldest \" up}\"\n        Held.Delete(oldest)\n    }\n}\n\nReleaseAll() {\n    global Held\n    for k, v in Held\n        Snd \"{\" k \" up}\"\n    Held.Clear()\n    Snd \"{Shift up}\"\n    Snd \"{Ctrl up}\"\n}\n\n; Aperta todas as notas de um grupo (acorde). Sustenidos: Shift apertado UMA vez só.\n; kg = espaço entre as teclas (ms); se não vier, usa KeyGap.\nPressGroup(notes, kg := -1) {\n    global KeyGap, ShiftGap, MaxHeldKeys, Held\n    if (kg \u003c 0)\n        kg := KeyGap\n    if (MaxHeldKeys > 0) {                  ; limite de teclas apertadas juntas: solta as mais antigas\n        while (Held.Count > 0 && Held.Count + notes.Length > MaxHeldKeys)\n            ReleaseOldest()\n    }\n    blacks := []\n    whites := []\n    ctrls := []\n    for nt in notes {\n        if (SubStr(nt.spec, 1, 1) = \"^\")\n            ctrls.Push(nt.raw)\n        else if (SubStr(nt.spec, 1, 1) = \"+\")\n            blacks.Push(nt.raw)\n        else\n            whites.Push(nt.raw)\n    }\n    if (ctrls.Length) {\n        Snd \"{Ctrl down}\"\n        if (ShiftGap > 0)\n            PreciseWait(ShiftGap)\n        for k in ctrls {\n            DownKey(k)\n            if (A_Index \u003c ctrls.Length && kg > 0)\n                PreciseWait(kg)\n        }\n        if (ShiftGap > 0)\n            PreciseWait(ShiftGap)\n        Snd \"{Ctrl up}\"\n        if ((blacks.Length || whites.Length) && kg > 0)\n            PreciseWait(kg)\n    }\n    if (blacks.Length) {\n        Snd \"{Shift down}\"\n        if (ShiftGap > 0)\n            PreciseWait(ShiftGap)\n        for k in blacks {\n            DownKey(k)\n            if (A_Index \u003c blacks.Length && kg > 0)\n                PreciseWait(kg)\n        }\n        if (ShiftGap > 0)\n            PreciseWait(ShiftGap)\n        Snd \"{Shift up}\"\n        if (whites.Length && kg > 0)\n            PreciseWait(kg)\n    }\n    for k in whites {\n        DownKey(k)\n        if (A_Index \u003c whites.Length && kg > 0)\n            PreciseWait(kg)\n    }\n}\n\n; Espera durante a pausa (F3) e devolve quanto tempo ficou parado\nWaitWhilePaused() {\n    global Paused, Playing\n    ReleaseAll()\n    t0 := NowMs()\n    while (Paused && Playing)\n        Sleep 30\n    ToolTip\n    return NowMs() - t0\n}\n\n; Confere se a agenda está em ordem de tempo (nunca deveria falhar); se não, ordena de novo\nCheckOrder(acts) {\n    Loop acts.Length - 1 {\n        if (acts[A_Index + 1].t \u003c acts[A_Index].t) {\n            LogMsg(\"AGENDA FORA DE ORDEM em \" Round(acts[A_Index].t) \" ms -> ordenada de novo\")\n            SortActs(acts)\n            return\n        }\n    }\n}\n\nFmtTime(ms) {\n    sec := Floor(ms / 1000)\n    return Format(\"{:d}:{:02d}\", sec // 60, Mod(sec, 60))\n}\n\nPlaySong() {\n    global Playing, Paused, Countdown, DebugLog, MaxLate, LateSkip, StartAtSec, ShowProgress, StallLog, SleepRes, Held, MinGroupGap\n    if Playing\n        return\n    Playing := true\n    Paused := false\n    ToolTip \"Preparando a música...\"\n    onsets := ParseSheet()\n    acts := BuildActions(onsets)\n    CheckOrder(acts)\n    total := acts.Length ? acts[acts.Length].t : 0\n    ToolTip \"Começando em \" Countdown \"s... clique na janela do piano\"\n    Sleep Countdown * 1000\n    ToolTip\n    if DebugLog\n        try FileDelete A_ScriptDir \"\\piano_log.txt\"\n\n    startOff := StartAtSec * 1000\n    startMs := NowMs() + 100 - startOff\n    worst := 0\n    nLate := 0\n    nSkip := 0\n    nRebase := 0\n    worstCost := 0\n    sumCost := 0\n    sumKeys := 0\n    nextTip := 0\n    nextBeat := 0\n    lastPress := 0\n    maxHeld := 0\n\n    for act in acts {\n        if ((act.d = 1 ? act.o.t : act.t) \u003c startOff)\n            continue\n        Loop {                                   ; espera até a hora exata da ação\n            if !Playing {\n                ReleaseAll()\n                LogMsg(\"parado pelo usuário (F2)\")\n                FlushLog()\n                return\n            }\n            if Paused {\n                startMs += WaitWhilePaused()\n                continue\n            }\n            rem := startMs + act.t - NowMs()\n            if (rem \u003c= 0)\n                break\n            if (rem > 18)\n                Sleep 1\n            else\n                Sleep -1\n        }\n        lat := NowMs() - (startMs + act.t)\n        if (act.d = 1) {\n            if (lat > worst)\n                worst := lat\n            if (lat > 15) {\n                nLate += 1\n                LogMsg(\"atraso de \" Round(lat) \" ms em t=\" Round(act.t) \" ms\")\n            }\n        }\n        if (lat > MaxLate) {                     ; congelou: recomeça o relógio dali e toca TUDO (não corta nota)\n            LogMsg(\"TRAVADA de \" Round(lat) \" ms em t=\" Round(act.t) \" ms -> relogio reiniciado, nenhuma nota cortada\")\n            startMs += lat\n            lat := 0\n            nRebase += 1\n        }\n        if (act.d = 1) {\n            if (act.o.pause != \"\") {\n                Paused := true\n                ToolTip \"PAUSADO: \" act.o.pause\n                startMs += WaitWhilePaused()\n                continue\n            }\n            notes := act.o.notes\n            if (LateSkip > 0 && lat > LateSkip && notes.Length > 1) {   ; atrasado: só as notas principais\n                before := notes.Length\n                notes := PickNotes(notes, lat > LateSkip * 2 ? 1 : 2)\n                nSkip += before - notes.Length\n            }\n            gapReal := NowMs() - lastPress           ; anti-rajada: espaça grupos colados em vez de soltar tudo junto\n            if (MinGroupGap > 0 && gapReal \u003c MinGroupGap)\n                PreciseWait(MinGroupGap - gapReal)\n            lastPress := NowMs()\n            c0 := NowMs()\n            PressGroup(notes, act.o.kg)\n            c1 := NowMs() - c0\n            if (c1 > worstCost)\n                worstCost := c1\n            if (c1 > StallLog)\n                LogMsg(\"envio lento: \" Round(c1) \" ms para \" notes.Length \" teclas em t=\" Round(act.t) \" ms\")\n            sumCost += c1\n            sumKeys += notes.Length\n            if (Held.Count > maxHeld)\n                maxHeld := Held.Count\n            if (act.o.t >= nextBeat) {                ; \"batimento\" no log a cada 10 s de música\n                LogMsg(\"t=\" Round(act.o.t / 1000) \" s | atraso \" Round(lat) \" ms | teclas seguradas \" Held.Count)\n                nextBeat := act.o.t + 10000\n            }\n            if (ShowProgress && act.o.t >= nextTip) {\n                ToolTip \"Tocando \" FmtTime(act.o.t) \" / \" FmtTime(total), 20, 20\n                nextTip := act.o.t + 1000\n            }\n        } else {\n            KeyUp(act.k)\n        }\n    }\n\n    Sleep 300                                ; deixa o último acorde terminar de soar antes de soltar tudo\n    ReleaseAll()\n    LogMsg(\"fim. pior atraso: \" Round(worst) \" ms | grupos atrasados >15 ms: \" nLate \" | notas cortadas por atraso (LateSkip): \" nSkip \" | maior tempo p/ enviar um acorde: \" Round(worstCost) \" ms | custo medio por tecla: \" (sumKeys ? Round(sumCost / sumKeys, 2) : 0) \" ms (SendCost=\" SendCost \") | travadas (relogio reiniciado): \" nRebase \" | resolucao do Sleep: \" Round(SleepRes, 2) \" ms | maximo de teclas seguradas ao mesmo tempo: \" maxHeld)\n    FlushLog()\n    Playing := false\n    ToolTip \"Fim da música\"\n    SetTimer () => ToolTip(), -1500\n}\n\n; ---------- Atalhos de Controle ----------\n; Aviso ao carregar: se NÃO aparecer, o script não está rodando (AHK v2 instalado?)\nToolTip \"Piano v8.1 legato (A Man) carregado!  F1=Tocar  F2=Parar  F3=Pausar  F4=Teste  Esc=Sair\" . (A_IsAdmin ? \"  [admin]\" : \"  [SEM admin]\")\nSetTimer () => ToolTip(), -4000\n\n$F1:: {\n    global Playing\n    if Playing {                       ; já tocando: ignora (F2 para)\n        ToolTip \"Já está tocando (F2 para parar)\"\n        SetTimer () => ToolTip(), -1200\n        return\n    }\n    try PlaySong()\n    catch as e {\n        Playing := false\n        ReleaseAll()\n        MsgBox \"Erro ao tocar:`n\" e.Message \"`nLinha \" e.Line\n    }\n}\n\n; F4 = teste rápido: toca uma escala C3..G3 (com sustenidos) para ver se o jogo recebe as teclas\n$F4:: {\n    global Playing\n    if Playing\n        return\n    ToolTip \"Teste: clique no piano, tocando em 2s...\"\n    Sleep 2000\n    ToolTip\n    for n in [\"C3\", \"C#3\", \"D3\", \"D#3\", \"E3\", \"F3\", \"F#3\", \"G3\"] {\n        s := NoteToSpec(SubStr(n, 1, 1), SubStr(n, 2, 1) = \"#\", Integer(SubStr(n, -1)))\n        k := RawKey(s)\n        PressGroup([{spec: s, raw: k}])\n        Sleep 250\n        KeyUp(k)\n        Sleep 100\n    }\n}\n\n$F2:: {\n    global Playing\n    Playing := false\n    ReleaseAll()\n    ToolTip \"Parado\"\n    SetTimer () => ToolTip(), -1000\n}\n\n$F3:: {\n    global Paused\n    Paused := !Paused\n    ToolTip Paused ? \"Pausado\" : \"Continuando\"\n    SetTimer () => ToolTip(), -1000\n}\n\n$Esc::ExitApp\n"</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), BASE = JSON.parse($('base').textContent);
+let origem = null, atual = null, largura = 0;
+const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
+
+function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'enviar', 'jogo']) $(b).disabled = !pronto; }
+function falhou(e) {
+  atual = null;
+  const d = el('div', 'falhou'); d.setAttribute('role', 'alert');
+  d.append(el('b', '', e.titulo || 'Não deu para abrir'), el('p', '', e instanceof Motor.Aviso ? e.message : 'Não consegui converter esse arquivo. Tente outro.'));
+  if (!(e instanceof Motor.Aviso)) console.error(e);
+  mostrar([d], false);
+}
+function converter() {
+  if (!origem) return;
+  try {
+    const itens = [], numeros = lista => { const d = el('div', 'numeros'); for (const [n, r] of lista) { const c = el('div'); c.append(el('b', '', n), el('span', '', r)); d.append(c); } return d; };
+    if (origem.ahk) {
+      const s = Motor.simular(origem.ahk);
+      atual = {titulo: s.nome || origem.nome.replace(/\.ahk$/i, ''), ahk: origem.ahk, notas: s.notas};
+      itens.push(el('p', 'pronto', atual.titulo), numeros([[s.notas.length, 'notas']]), el('p', 'nota', 'Arquivo .ahk pronto: nome, teclado e BPM já vêm dele.'));
+    } else {
+      const bpm = parseFloat($('bpm').value), r = Motor.converter(origem.bytes, origem.nome, BASE,
+        {teclas: +document.querySelector('[name=teclas]:checked').value, bpm: bpm >= 20 && bpm <= 400 ? bpm : null, nome: $('nome').value});
+      atual = {titulo: r.titulo, ahk: r.ahk, notas: Motor.simular(r.ahk).notas};
+      itens.push(el('p', 'pronto', r.titulo), numeros([[r.notas, 'notas lidas'], [r.tocam, 'vão tocar'], [r.pico + '/s', 'pico']]));
+      if (r.bpms.length) itens.push(el('p', 'nota', 'BPM do MIDI: ' + r.bpms.join(' → ')));
+      if (r.tocam < r.notas) itens.push(el('p', 'aviso', `${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`));
+      for (const a of r.avisos) itens.push(el('p', 'aviso', a));
+    }
+    mostrar(itens, true);
+  } catch (e) { falhou(e); }
+}
+async function receber(f) {
+  try {
+    if (f.size > 20e6) throw new Motor.Aviso('Esse arquivo é grande demais para ser um MIDI ou .ahk.');
+    const bytes = new Uint8Array(await f.arrayBuffer()), ahk = /\.ahk(\.txt)?$/i.test(f.name) || (bytes[0] === 0xef && bytes[1] === 0xbb);
+    if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) throw new Motor.Aviso('Print e PDF só dá para ler no Melodix do PC. Converta lá e abra o .ahk aqui.');
+    origem = {nome: f.name, bytes, ahk: ahk ? new TextDecoder().decode(bytes) : null}; converter();
+  } catch (x) { origem = null; falhou(x); }
+}
+$('arquivo').onchange = e => { const f = e.target.files[0]; if (f) receber(f).finally(() => { e.target.value = ''; }); };
+let espera; const mudou = () => { clearTimeout(espera); espera = setTimeout(converter, 250); };
+$('nome').oninput = $('bpm').oninput = mudou;
+for (const r of document.querySelectorAll('[name=teclas]')) r.onchange = converter;
+
+$('ver').onclick = () => {
+  if (!atual) return;
+  $('titulo').textContent = atual.titulo; document.body.classList.add('ver-piano');
+  largura = $('piano-rolo').clientWidth; melodixPiano.abrir(JSON.stringify(atual.notas));
+  history.pushState({piano: 1}, '');
+};
+$('voltar').onclick = () => history.state?.piano ? history.back() : melodixPiano.fechar();
+addEventListener('popstate', () => melodixPiano.fechar());      // o botão voltar do celular fecha o piano
+addEventListener('resize', () => {
+  if (!document.body.classList.contains('ver-piano') || $('piano-rolo').clientWidth === largura) return;
+  largura = $('piano-rolo').clientWidth; melodixPiano.remontar();
+});
+$('baixar').onclick = () => {
+  if (!atual) return;
+  if (window.MelodixApp) return MelodixApp.salvar(atual.titulo, atual.ahk);
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([atual.ahk], {type: 'application/octet-stream'}));
+  a.href = u; a.download = atual.titulo + '.ahk'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+};
+// dentro do valkey-luz (Android): a música vai para a barra que toca no jogo
+if (window.Valkey) {
+  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo';
+  $('jogo').hidden = false; $('baixar').hidden = $('teclado').hidden = true;
+  $('ver').textContent = 'Ouvir antes'; $('ver').classList.remove('forte');
+  $('sobre').textContent = 'Tocar no jogo abre o Roblox com uma barrinha. Com o piano aberto, aperte Tocar nela: o app acha as teclas sozinho.';
+  let ultima = '';
+  $('jogo').onclick = () => { if (atual) Valkey.tocar(atual.titulo, atual.notas.map(n => n.join()).join(';')); else if (ultima) Valkey.repetir(); };
+  $('ativar').onclick = () => Valkey.ativar(); $('copiar').onclick = () => Valkey.copiar();
+  $('leve').onchange = e => Valkey.leve(e.target.checked);
+  $('preparo').hidden = $('rodape').hidden = false;
+  window.valkeyEstado = () => {
+    const s = JSON.parse(Valkey.estado());
+    $('permissao').textContent = s.ativo ? 'Permissão ativada. Tudo pronto para tocar.' : 'Falta ativar a permissão para o app tocar as teclas no jogo.';
+    $('ativar').hidden = s.ativo; $('leve').checked = s.leve; $('versao').textContent = 'valkey-luz ' + s.versao + '.';
+    if (s.ultima && !atual && !origem) {
+      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
+    }
+  };
+  valkeyEstado();
+  window.valkeyAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+}
+// dentro do Melodix Mobile (Android)
+if (window.MelodixApp) {
+  $('lema').textContent = 'Do MIDI para o piano, no celular';
+  $('baixar').textContent = 'Salvar .ahk'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
+  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo, atual.ahk); };
+  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo, atual.ahk); };
+  window.melodixEstado = () => {
+    const tem = MelodixApp.temValkey(); $('jogo').hidden = !tem;
+    $('sobre').textContent = tem ? 'O .ahk toca no computador com Windows. Para tocar no jogo do celular, abra no valkey-luz.' : 'O .ahk toca no jogo do computador com Windows. Para tocar no jogo do celular, use também o app valkey-luz.';
+  };
+  melodixEstado();
+  window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+}
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

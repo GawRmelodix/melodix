@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#1a1130</item>
+        <item name="android:navigationBarColor">#1a1130</item>
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:colorAccent">#a8dcff</item>
+    </style>
+    <color name="fundo">#1a1130</color>
+    <color name="roxo">#8a5cf6</color>
+</resources>

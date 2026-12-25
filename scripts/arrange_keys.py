@@ -15,7 +15,7 @@ for ti, tr in enumerate(m.tracks):
         elif x.type == 'note_on' and x.velocity: on[x.note].append(t)
         elif x.type in ('note_on', 'note_off'):
             s = on[x.note].pop(0); notes.append([s, t - s, x.note, ti])
-W = [0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6]
+W = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]   # D# é Shift + a tecla do D, e A# é Shift + a do A
 WK = '1234567890qwertyuiopasdfghjklzxcvbnm'
 # 88 keys: 21..35 = Ctrl+1..t, 97..108 = Ctrl+y..j (same physical keys as the white keys)
 key = lambda p: '1234567890qwert'[p - 21] if p < 36 else 'yuiopasdfghj'[p - 97] if p > 96 else WK[(p // 12 - 3) * 7 + W[p % 12]]

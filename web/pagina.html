@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Melodix</title>
+<meta name="description" content="Transforma MIDI em script .ahk e toca a prévia no piano.">
+<meta name="theme-color" content="#1a1130">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<style>
+:root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.45 "Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main,header{max-width:1120px;margin:0 auto;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
+header svg{width:40px;height:40px;flex:none}
+h1{margin:0;font-size:22px;line-height:1.15}header p{margin:2px 0 0;color:var(--suave);font-size:14px}
+h2{margin:0;font-size:17px;font-weight:600}
+.painel{background:var(--painel);border:1px solid var(--linha);border-radius:14px;padding:16px;margin-bottom:16px}
+#tela-principal{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.painel>*+*{margin-top:14px}
+.botao{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 16px;border:0;border-radius:10px;
+background:#3d2b6b;color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
+.botao.forte{background:#7a48f0}.botao:hover{filter:brightness(1.12)}
+[hidden]{display:none!important}
+.botao[disabled]{opacity:.45;cursor:default;filter:none}
+#arquivo{position:absolute;width:1px;height:1px;opacity:0}
+#arquivo:focus-visible+label,button:focus-visible,input:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+label.campo{display:block;font-size:14px;color:var(--suave)}
+label.campo input{display:block;width:100%;min-height:46px;margin-top:5px;padding:0 12px;border:1px solid var(--linha);border-radius:10px;
+background:var(--campo);color:var(--texto);font:16px "Segoe UI",system-ui,sans-serif}
+fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-size:14px;color:var(--suave)}
+.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:5px}
+.opcoes label{position:relative;display:grid;place-items:center;min-height:46px;border:1px solid var(--linha);border-radius:10px;cursor:pointer}
+.opcoes input{position:absolute;opacity:0}
+.opcoes label:has(:checked){border-color:var(--azul);background:var(--campo);color:var(--azul);font-weight:600}
+.opcoes label:has(:focus-visible){outline:2px solid var(--azul);outline-offset:2px}
+.nota{margin:10px 0 0;color:var(--suave);font-size:14px}
+.vazio{padding:26px 0;text-align:center;color:var(--suave)}.vazio b{display:block;color:var(--texto)}
+.pronto{margin:0 0 10px;font-weight:600;overflow-wrap:anywhere}
+.numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.numeros div{background:var(--campo);border-radius:10px;padding:10px 12px}
+.numeros b{display:block;font-size:20px;color:var(--azul);font-variant-numeric:tabular-nums}.numeros span{font-size:12.5px;color:var(--suave)}
+.aviso{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px}
+.falhou{padding:14px;border-radius:10px;background:#4a1d3f;color:#ffd9e6}.falhou b{color:#fff}.falhou p{margin:6px 0 0;font-size:14px}
+.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#7a48f0}
+.chave b{display:block;color:var(--texto);font-size:16px}
+#rodape{grid-column:1/-1;margin:0 0 20px;text-align:center}#copiar{min-height:44px;border:0;background:none;color:var(--azul);font:inherit;text-decoration:underline}
+/*PIANO_CSS*/
+#piano-topo #voltar{width:auto;min-height:42px;flex:none}
+#piano-topo h2{flex:1}
+#piano-caixa{padding:12px}
+#piano-rolo{overflow:hidden}
+@media(max-width:600px){#piano-painel{gap:10px}#piano-painel .pb{flex:1}#piano-visor{flex:1 1 100%;order:-1}#piano-vol{width:100%}#p-vol{flex:1}
+body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-caixa{padding:10px 8px}}
+@media(max-height:480px){body.ver-piano header{display:none}body.ver-piano main{padding-top:8px}#piano-painel{flex-wrap:nowrap;margin-bottom:8px}#p-barra{margin-bottom:8px}
+#tela-piano.painel{padding:10px}#tela-piano #piano{height:160px}.painel>*+*{margin-top:8px}}
+</style>
+</head>
+<body>
+<header>
+<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/><path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/><path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
+<div><h1 id="marca">Melodix</h1><p id="lema">Do MIDI para o piano, no navegador</p></div>
+</header>
+<main>
+<div id="tela-principal">
+<section class="painel" id="preparo" hidden>
+<h2>Preparação</h2>
+<p class="nota" id="permissao" role="status"></p>
+<button class="botao forte" id="ativar" type="button">Ativar permissão</button>
+<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e simplifica acordes com mais de 6 notas.</span></label>
+</section>
+<section class="painel">
+<h2>Música</h2>
+<div><input type="file" id="arquivo"><label for="arquivo" class="botao forte">Escolher MIDI ou .ahk</label></div>
+<label class="campo">Nome da música<input id="nome" type="text" maxlength="80" placeholder="Vazio usa o nome do arquivo" autocomplete="off"></label>
+<fieldset id="teclado"><legend>Teclado do jogo</legend><div class="opcoes">
+<label><input type="radio" name="teclas" value="61" checked>61 teclas</label><label><input type="radio" name="teclas" value="88">88 teclas</label></div></fieldset>
+<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue o MIDI"></label>
+<p class="nota">Tem só o print ou PDF? Converta no Melodix do PC e abra o <b>.ahk</b> aqui. A música fica no seu aparelho: nada é enviado.</p>
+</section>
+<section class="painel">
+<h2>Resultado</h2>
+<div id="resultado" aria-live="polite"><div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div></div>
+<button class="botao forte" id="jogo" type="button" hidden disabled>Tocar no jogo</button>
+<button class="botao forte" id="ver" type="button" disabled>Tocar no piano</button>
+<button class="botao" id="baixar" type="button" disabled>Baixar .ahk</button>
+<button class="botao" id="enviar" type="button" hidden disabled>Enviar .ahk</button>
+<p class="nota" id="sobre">O .ahk toca no jogo só em computador com Windows.</p>
+</section>
+<p class="nota" id="rodape" hidden><span id="versao"></span> <button type="button" id="copiar">Copiar informações para suporte</button></p>
+</div>
+<section id="tela-piano" class="painel">
+<div id="piano-topo"><button id="voltar" class="botao" type="button">← Voltar</button><h2 id="titulo"></h2></div>
+<!--PIANO_HTML-->
+</section>
+</main>
+<script>
+// largura da tela decide quantas teclas brancas cabem por fileira (de oitava em oitava)
+window.melodixLinhas = total => {
+  const w = document.getElementById('piano-rolo').clientWidth;
+  return w / total >= 18 ? total : Math.max(1, Math.floor(w / 22 / 7)) * 7;
+};
+let trava = null;
+window.aoTocar = async tocando => {      // a tela não apaga enquanto toca
+  if (window.MelodixApp) return MelodixApp.acesa(tocando);
+  try {
+    if (!tocando) { trava?.release(); trava = null; }
+    else if (!trava && navigator.wakeLock) { trava = await navigator.wakeLock.request('screen'); trava.addEventListener('release', () => { trava = null; }); }
+  } catch { trava = null; }
+};
+/*PIANO_JS*/
+</script>
+<script>/*MOTOR_JS*/</script>
+<script type="application/json" id="base">/*BASE_AHK*/</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), BASE = JSON.parse($('base').textContent);
+let origem = null, atual = null, largura = 0;
+const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
+
+function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'enviar', 'jogo']) $(b).disabled = !pronto; }
+function falhou(e) {
+  atual = null;
+  const d = el('div', 'falhou'); d.setAttribute('role', 'alert');
+  d.append(el('b', '', e.titulo || 'Não deu para abrir'), el('p', '', e instanceof Motor.Aviso ? e.message : 'Não consegui converter esse arquivo. Tente outro.'));
+  if (!(e instanceof Motor.Aviso)) console.error(e);
+  mostrar([d], false);
+}
+function converter() {
+  if (!origem) return;
+  try {
+    const itens = [], numeros = lista => { const d = el('div', 'numeros'); for (const [n, r] of lista) { const c = el('div'); c.append(el('b', '', n), el('span', '', r)); d.append(c); } return d; };
+    if (origem.ahk) {
+      const s = Motor.simular(origem.ahk);
+      atual = {titulo: s.nome || origem.nome.replace(/\.ahk$/i, ''), ahk: origem.ahk, notas: s.notas};
+      itens.push(el('p', 'pronto', atual.titulo), numeros([[s.notas.length, 'notas']]), el('p', 'nota', 'Arquivo .ahk pronto: nome, teclado e BPM já vêm dele.'));
+    } else {
+      const bpm = parseFloat($('bpm').value), r = Motor.converter(origem.bytes, origem.nome, BASE,
+        {teclas: +document.querySelector('[name=teclas]:checked').value, bpm: bpm >= 20 && bpm <= 400 ? bpm : null, nome: $('nome').value});
+      atual = {titulo: r.titulo, ahk: r.ahk, notas: Motor.simular(r.ahk).notas};
+      itens.push(el('p', 'pronto', r.titulo), numeros([[r.notas, 'notas lidas'], [r.tocam, 'vão tocar'], [r.pico + '/s', 'pico']]));
+      if (r.bpms.length) itens.push(el('p', 'nota', 'BPM do MIDI: ' + r.bpms.join(' → ')));
+      if (r.tocam < r.notas) itens.push(el('p', 'aviso', `${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`));
+      for (const a of r.avisos) itens.push(el('p', 'aviso', a));
+    }
+    mostrar(itens, true);
+  } catch (e) { falhou(e); }
+}
+async function receber(f) {
+  try {
+    if (f.size > 20e6) throw new Motor.Aviso('Esse arquivo é grande demais para ser um MIDI ou .ahk.');
+    const bytes = new Uint8Array(await f.arrayBuffer()), ahk = /\.ahk(\.txt)?$/i.test(f.name) || (bytes[0] === 0xef && bytes[1] === 0xbb);
+    if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) throw new Motor.Aviso('Print e PDF só dá para ler no Melodix do PC. Converta lá e abra o .ahk aqui.');
+    origem = {nome: f.name, bytes, ahk: ahk ? new TextDecoder().decode(bytes) : null}; converter();
+  } catch (x) { origem = null; falhou(x); }
+}
+$('arquivo').onchange = e => { const f = e.target.files[0]; if (f) receber(f).finally(() => { e.target.value = ''; }); };
+let espera; const mudou = () => { clearTimeout(espera); espera = setTimeout(converter, 250); };
+$('nome').oninput = $('bpm').oninput = mudou;
+for (const r of document.querySelectorAll('[name=teclas]')) r.onchange = converter;
+
+$('ver').onclick = () => {
+  if (!atual) return;
+  $('titulo').textContent = atual.titulo; document.body.classList.add('ver-piano');
+  largura = $('piano-rolo').clientWidth; melodixPiano.abrir(JSON.stringify(atual.notas));
+  history.pushState({piano: 1}, '');
+};
+$('voltar').onclick = () => history.state?.piano ? history.back() : melodixPiano.fechar();
+addEventListener('popstate', () => melodixPiano.fechar());      // o botão voltar do celular fecha o piano
+addEventListener('resize', () => {
+  if (!document.body.classList.contains('ver-piano') || $('piano-rolo').clientWidth === largura) return;
+  largura = $('piano-rolo').clientWidth; melodixPiano.remontar();
+});
+$('baixar').onclick = () => {
+  if (!atual) return;
+  if (window.MelodixApp) return MelodixApp.salvar(atual.titulo, atual.ahk);
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([atual.ahk], {type: 'application/octet-stream'}));
+  a.href = u; a.download = atual.titulo + '.ahk'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+};
+// dentro do valkey-luz (Android): a música vai para a barra que toca no jogo
+if (window.Valkey) {
+  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo';
+  $('jogo').hidden = false; $('baixar').hidden = $('teclado').hidden = true;
+  $('ver').textContent = 'Ouvir antes'; $('ver').classList.remove('forte');
+  $('sobre').textContent = 'Tocar no jogo abre o Roblox com uma barrinha. Com o piano aberto, aperte Tocar nela: o app acha as teclas sozinho.';
+  let ultima = '';
+  $('jogo').onclick = () => { if (atual) Valkey.tocar(atual.titulo, atual.notas.map(n => n.join()).join(';')); else if (ultima) Valkey.repetir(); };
+  $('ativar').onclick = () => Valkey.ativar(); $('copiar').onclick = () => Valkey.copiar();
+  $('leve').onchange = e => Valkey.leve(e.target.checked);
+  $('preparo').hidden = $('rodape').hidden = false;
+  window.valkeyEstado = () => {
+    const s = JSON.parse(Valkey.estado());
+    $('permissao').textContent = s.ativo ? 'Permissão ativada. Tudo pronto para tocar.' : 'Falta ativar a permissão para o app tocar as teclas no jogo.';
+    $('ativar').hidden = s.ativo; $('leve').checked = s.leve; $('versao').textContent = 'valkey-luz ' + s.versao + '.';
+    if (s.ultima && !atual && !origem) {
+      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
+    }
+  };
+  valkeyEstado();
+  window.valkeyAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+}
+// dentro do Melodix Mobile (Android)
+if (window.MelodixApp) {
+  $('lema').textContent = 'Do MIDI para o piano, no celular';
+  $('baixar').textContent = 'Salvar .ahk'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
+  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo, atual.ahk); };
+  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo, atual.ahk); };
+  window.melodixEstado = () => {
+    const tem = MelodixApp.temValkey(); $('jogo').hidden = !tem;
+    $('sobre').textContent = tem ? 'O .ahk toca no computador com Windows. Para tocar no jogo do celular, abra no valkey-luz.' : 'O .ahk toca no jogo do computador com Windows. Para tocar no jogo do celular, use também o app valkey-luz.';
+  };
+  melodixEstado();
+  window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+}
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

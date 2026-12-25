@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.valkeyluz">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <!-- sem permissão de internet, de propósito -->
+    <queries>
+        <package android:name="com.roblox.client"/>
+        <package android:name="com.roblox.client.vnggames"/>
+    </queries>
+    <application android:label="valkey-luz" android:icon="@mipmap/icone" android:allowBackup="false" android:theme="@style/Tema">
+        <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:mimeType="audio/midi"/>
+                <data android:scheme="content" android:mimeType="audio/mid"/>
+                <data android:scheme="content" android:mimeType="audio/x-midi"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/midi"/>
+                <data android:mimeType="audio/mid"/>
+                <data android:mimeType="audio/x-midi"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".Tocador" android:exported="true" android:label="valkey-luz"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/tocador"/>
+        </service>
+    </application>
+</manifest>

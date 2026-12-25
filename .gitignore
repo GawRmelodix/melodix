@@ -7,3 +7,8 @@ logs/
 *.zip
 *.ahk
 !scripts/base_legato.ahk
+valkey-luz/chave/
+valkey-luz/build/
+melodix-mobile/chave/
+melodix-mobile/build/
+*.apk

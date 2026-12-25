@@ -48,7 +48,7 @@ const BRANCAS = '1234567890qwertyuiopasdfghjklzxcvbnm', SHIFT = {1:'!',2:'@',3:'
 const PRETA = [0,1,0,1,0,0,1,0,1,0,1,0], GRAU = [0,0,1,1,2,3,3,4,4,5,5,6], ANTES = 1.2;
 const $ = id => document.getElementById(id);
 let notas = [], fim = 0, pos = 0, tocando = false, base = 0, prox = 0, relogio = 0, quadro = 0;
-let ctx, mestre, onda, vozes = new Set(), teclas = {}, acesas = new Set(), minhas = new Map(), porCodigo = {};
+let ctx, mestre, onda, vozes = new Set(), teclas = {}, acesas = new Set(), minhas = new Map(), porCodigo = {}, grande = false;
 
 function rotulo(m) {
   if (m < 36) return '1234567890qwert'[m - 21];
@@ -58,17 +58,28 @@ function rotulo(m) {
 }
 const comCtrl = m => m < 36 || m > 96;
 
-function montar(grande) {
+// numa tela estreita (versão de navegador) o teclado se divide em fileiras, sempre começando num dó
+function montar() {
   const p = $('piano'), de = grande ? 21 : 36, ate = grande ? 108 : 96, lista = [];
   for (let m = de; m <= ate; m++) lista.push(m);
-  const n = lista.filter(m => !PRETA[m % 12]).length, L = 100 / n;
-  p.className = grande ? 'g' : ''; p.style.minWidth = n * (grande ? 18 : 20) + 'px'; p.replaceChildren(); teclas = {};
-  let i = 0;
+  const total = lista.filter(m => !PRETA[m % 12]).length, cabem = window.melodixLinhas?.(total) ?? total, linha = [], quantas = [0];
+  let feitas = 0;
   for (const m of lista) {
+    if (m % 12 === 0 && quantas.at(-1) >= cabem && total - feitas > 1) quantas.push(0);
+    linha.push(quantas.length - 1);
+    if (!PRETA[m % 12]) { quantas[quantas.length - 1]++; feitas++; }
+  }
+  const n = Math.max(...quantas), L = 100 / n, H = 100 / quantas.length;
+  p.className = grande && n > 40 ? 'g' : ''; p.style.minWidth = quantas.length > 1 ? '' : n * (grande ? 18 : 20) + 'px';
+  p.style.height = quantas.length > 1 ? quantas.length * 118 + 'px' : ''; p.replaceChildren(); teclas = {};
+  let i = 0;
+  for (const [ordem, m] of lista.entries()) {
+    if (ordem && linha[ordem] !== linha[ordem - 1]) i = 0;
     const d = document.createElement('div'), preta = PRETA[m % 12];
     d.className = 't ' + (preta ? 'p' : 'b') + (comCtrl(m) ? ' c' : '');
     d.dataset.m = m; d.textContent = rotulo(m);
     d.style.width = (preta ? L * .56 : L) + '%'; d.style.left = (preta ? i * L - L * .28 : i * L) + '%';
+    d.style.top = linha[ordem] * H + '%'; d.style.height = (preta ? H * .59 : H) + '%';
     if (!preta) i++;
     p.append(d); teclas[m] = d;
   }
@@ -81,7 +92,7 @@ function audio() {
     const h = [0, 1, .55, .32, .2, .12, .08, .05, .03];
     onda = ctx.createPeriodicWave(new Float32Array(h.length), new Float32Array(h)); volume();
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
 }
 function volume() { if (mestre) mestre.gain.setTargetAtTime(($('p-vol').value / 100) ** 2 * .65, ctx.currentTime, .01); }
 
@@ -129,7 +140,7 @@ function pintar() {
 }
 function girar() { pintar(); if (tocando) quadro = requestAnimationFrame(girar); }
 function parar() {
-  if (tocando) pos = agora();
+  if (tocando) { pos = agora(); window.aoTocar?.(false); }
   tocando = false; clearInterval(relogio); cancelAnimationFrame(quadro);
   for (const v of vozes) v.calar();
   vozes.clear();
@@ -139,7 +150,7 @@ function tocar() {
   audio(); if (pos >= fim) pos = 0;
   base = ctx.currentTime + .08 - pos / 1000; prox = notas.findIndex(n => n[1] >= pos);
   if (prox < 0) prox = notas.length;
-  tocando = true; relogio = setInterval(agendar, 100); agendar(); girar();
+  tocando = true; relogio = setInterval(agendar, 100); agendar(); girar(); window.aoTocar?.(true);
 }
 function ir(ms) { const seguia = tocando; parar(); pos = ms; if (seguia) tocar(); else pintar(); }
 
@@ -187,12 +198,13 @@ window.melodixPiano = {
     if (!dados) return;
     parar(); soltarTudo(); ligar();
     notas = JSON.parse(dados); pos = 0; fim = Math.max(...notas.map(n => n[2]));
-    const grande = notas.some(n => comCtrl(n[0]));
-    montar(grande); acesas = new Set();
-    $('p-dica').textContent = 'Clique nas teclas ou use o teclado do computador para tocar junto. Shift faz as pretas e Espaço pausa.' +
+    grande = notas.some(n => comCtrl(n[0]));
+    montar(); acesas = new Set();
+    $('p-dica').textContent = matchMedia('(pointer:coarse)').matches ? 'Encoste nas teclas para tocar junto. Sem som no iPhone? Tire do modo silencioso.' : 'Clique nas teclas ou use o teclado do computador para tocar junto. Shift faz as pretas e Espaço pausa.' +
       (grande ? ' Nas pontas, as letras coloridas são com Ctrl no jogo; aqui, só clicando.' : '');
     document.body.classList.add('ver-piano'); scrollTo(0, 0); pintar();
   },
+  remontar() { montar(); acesas = new Set(); pintar(); },
   fechar() { parar(); soltarTudo(); pos = 0; pintar(); document.body.classList.remove('ver-piano'); },
 };
 })();

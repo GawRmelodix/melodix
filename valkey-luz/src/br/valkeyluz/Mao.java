@@ -27,15 +27,17 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.locks.LockSupport;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * A "mão": roda fora do app, com o acesso que a pessoa liberou na Depuração por Wi-Fi, e só sabe fazer quatro coisas:
- * encostar na tela, fotografar a tela, ir para a tela inicial e dizer qual app está na frente. Só obedece a quem souber
+ * A "mão": roda fora do app, com o acesso que a pessoa liberou na Depuração por Wi-Fi, e só sabe fazer cinco coisas:
+ * encostar na tela, fotografar a tela, ir para a tela inicial, dizer qual app está na frente e contar os quadros por segundo dele. Só obedece a quem souber
  * a senha sorteada pelo app, e termina quando o celular reinicia ou o app é apagado ou atualizado.
  */
 public final class Mao {
-    static final int VERSAO = 3;
-    static final byte GESTO = 1, SOLTAR = 2, FOTO = 3, CASA = 4, SAIR = 5, FOCO = 6, ERRO = 7;
+    static final int VERSAO = 7;
+    static final byte GESTO = 1, SOLTAR = 2, FOTO = 3, CASA = 4, SAIR = 5, FOCO = 6, ERRO = 7, QUADROS = 8, OLHAR = 9;
 
     private static final int DEDOS = Plano.DEDOS;       // ver a REGRA DE SEGURANÇA no Plano
     private static Object entrada;
@@ -156,6 +158,8 @@ public final class Mao {
                 tocando.start();
             } else if (o == SOLTAR) parar();
             else if (o == FOTO) { int id = de.readInt(); new Thread(() -> foto(id)).start(); }
+            else if (o == QUADROS) { int id = de.readInt(); String app = de.readUTF(); new Thread(() -> { float q = quadros(app); responder(s -> { s.writeByte(QUADROS); s.writeInt(id); s.writeFloat(q); }); }).start(); }
+            else if (o == OLHAR) { int id = de.readInt(), ms = de.readInt(); int eu = ++olhando; new Thread(() -> olhar(id, ms, eu)).start(); }
             else if (o == CASA) { tecla(KeyEvent.KEYCODE_HOME); }
             else if (o == SAIR) { parar(); return true; }        // sair com um dedo na tela o deixaria preso
         }
@@ -277,6 +281,105 @@ public final class Mao {
         final int lw = w, lh = h, n = w * h * 4;
         final byte[] f = b;
         responder(s -> { s.writeByte(FOTO); s.writeInt(id); s.writeInt(lw); s.writeInt(lh); s.write(f, f.length - n, n); });
+    }
+
+    // ---------- o jogo perguntou Mobile ou Desktop? ----------
+    private static volatile int olhando;
+
+    /** Olha a tela várias vezes por segundo, até a pergunta aparecer ou o tempo acabar. A foto não sai daqui. */
+    private static void olhar(int id, int ms, int eu) {
+        long fim = SystemClock.uptimeMillis() + ms;
+        float[] r = null;
+        try {
+            do {
+                r = rapida();
+                if (r != null || SystemClock.uptimeMillis() >= fim) break;
+                Thread.sleep(250);
+            } while (eu == olhando);
+        } catch (InterruptedException e) { }
+        final float[] f = r;
+        responder(s -> { s.writeByte(OLHAR); s.writeInt(id); s.writeBoolean(f != null); if (f != null) for (float q : f) s.writeFloat(q); });
+    }
+
+    private static boolean semRapida;
+    /** O screencap abre um programa a cada foto e leva quase 1 segundo num celular fraco; no Android 14 em diante dá para pedir direto, em 50 ms. */
+    private static float[] rapida() {
+        if (!semRapida && android.os.Build.VERSION.SDK_INT >= 34) try {
+            Object janelas = Class.forName("android.view.IWindowManager$Stub").getMethod("asInterface", android.os.IBinder.class)
+                    .invoke(null, Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "window"));
+            Class<?> sc = Class.forName("android.window.ScreenCapture");
+            Object b = Class.forName("android.window.ScreenCapture$CaptureArgs$Builder").getConstructor().newInstance();
+            b.getClass().getMethod("setFrameScale", float.class).invoke(b, .5f);
+            Object pedido = b.getClass().getMethod("build").invoke(b), ouve = sc.getMethod("createSyncCaptureListener").invoke(null);
+            janelas.getClass().getMethod("captureDisplay", int.class, Class.forName("android.window.ScreenCapture$CaptureArgs"), Class.forName("android.window.ScreenCapture$ScreenCaptureListener"))
+                    .invoke(janelas, 0, pedido, ouve);
+            Object veio = ouve.getClass().getMethod("getBuffer").invoke(ouve);
+            if (veio == null) throw new IllegalStateException("vazia");
+            android.graphics.Bitmap g = (android.graphics.Bitmap) veio.getClass().getMethod("asBitmap").invoke(veio), c = g.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+            int w = c.getWidth(), h = c.getHeight();
+            int[] px = new int[w * h];
+            c.getPixels(px, 0, w, 0, 0, w, h);
+            c.recycle();
+            g.recycle();
+            ((android.hardware.HardwareBuffer) veio.getClass().getMethod("getHardwareBuffer").invoke(veio)).close();
+            float[] r = Pergunta.achar(px, w, h);
+            if (r != null) for (int i = 0; i < r.length; i++) r[i] *= 2;
+            return r;
+        } catch (Exception | LinkageError e) { semRapida = true; erro("foto rapida: " + e); }
+        try {
+            Process p = new ProcessBuilder("/system/bin/screencap").start();
+            DataInputStream e = new DataInputStream(new java.io.BufferedInputStream(p.getInputStream(), 1 << 16));
+            ByteArrayOutputStream s = new ByteArrayOutputStream(12 << 20);
+            byte[] q = new byte[1 << 16];
+            for (int n; (n = e.read(q)) > 0; ) s.write(q, 0, n);
+            byte[] b = s.toByteArray();
+            ByteBuffer c = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+            int w = c.getInt(), h = c.getInt(), n = w * h, de = b.length - n * 4;
+            if (n <= 0 || de < 8 || de > 64) return null;
+            int[] px = new int[n];
+            for (int i = 0; i < n; i++, de += 4) px[i] = (b[de] & 255) << 16 | (b[de + 1] & 255) << 8 | b[de + 2] & 255;
+            return Pergunta.achar(px, w, h);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) { return null; }
+    }
+
+    // ---------- o jogo está lento? ----------
+    /** Quantos quadros por segundo o app está desenhando, medido em 1 segundo; 0: não deu para saber. */
+    static float quadros(String app) {
+        try {
+            long de = System.nanoTime();
+            Thread.sleep(1000);
+            String tela = telaDoJogo;
+            if (tela != null && tela.contains(app)) { float q = quadros(tela, de); if (q > 0) return q; }     // procurar a tela na lista custa tanto quanto medir
+            Matcher m = Pattern.compile("SurfaceView[^\\n]*?" + Pattern.quote(app) + "[^\\n]*?#\\d+").matcher(dump("--list"));
+            float melhor = 0;
+            for (int i = 0; i < 6 && m.find(); i++) {
+                float q = quadros(m.group(), de);
+                if (q > melhor) { melhor = q; telaDoJogo = m.group(); }
+            }
+            return melhor;
+        } catch (IOException | InterruptedException | RuntimeException e) { erro("quadros: " + e); return 0; }
+    }
+    private static volatile String telaDoJogo;
+    private static float quadros(String tela, long de) throws IOException {
+        long primeiro = 0, ultimo = 0;
+        int n = 0;
+        for (String l : dump("--latency", tela).split("\n")) {
+            String[] c = l.trim().split("\\s+");
+            if (c.length != 3) continue;
+            long t = Long.parseLong(c[1]);
+            if (t < de || t == Long.MAX_VALUE || t <= ultimo) continue;
+            if (n++ == 0) primeiro = t;
+            ultimo = t;
+        }
+        return n > 3 ? (n - 1) * 1e9f / (ultimo - primeiro) : 0;
+    }
+    private static String dump(String... o) throws IOException {
+        List<String> c = new ArrayList<>(java.util.Arrays.asList("/system/bin/dumpsys", "SurfaceFlinger"));
+        c.addAll(java.util.Arrays.asList(o));
+        ByteArrayOutputStream s = new ByteArrayOutputStream();
+        byte[] q = new byte[1 << 14];
+        try (InputStream e = new ProcessBuilder(c).start().getInputStream()) { for (int n; (n = e.read(q)) > 0; ) s.write(q, 0, n); }
+        return s.toString("UTF-8");
     }
 
     // ---------- quem está na frente ----------

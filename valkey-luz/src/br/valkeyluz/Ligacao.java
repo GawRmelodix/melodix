@@ -43,6 +43,8 @@ final class Ligacao {
     private final DataOutputStream para;
     private final Map<Integer, Consumer<Boolean>> gestos = new HashMap<>();
     private final Map<Integer, Consumer<Foto>> fotos = new HashMap<>();
+    private final Map<Integer, Consumer<Float>> medidas = new HashMap<>();
+    private final Map<Integer, Consumer<float[]>> olhares = new HashMap<>();
     private int numero;
 
     private Ligacao(int porta, String senha) throws IOException {
@@ -118,6 +120,12 @@ final class Ligacao {
                 byte o = de.readByte();
                 if (o == Mao.GESTO) { int id = de.readInt(); boolean ok = de.readBoolean(); TELA.post(() -> { Consumer<Boolean> f = gestos.remove(id); if (f != null) f.accept(ok); }); }
                 else if (o == Mao.FOCO) { emFoco = de.readUTF(); TELA.post(() -> { if (mudouFoco != null) mudouFoco.run(); }); }
+                else if (o == Mao.QUADROS) { int id = de.readInt(); float q = de.readFloat(); TELA.post(() -> { Consumer<Float> f = medidas.remove(id); if (f != null) f.accept(q); }); }
+                else if (o == Mao.OLHAR) {
+                    int id = de.readInt();
+                    float[] r = de.readBoolean() ? new float[]{de.readFloat(), de.readFloat(), de.readFloat(), de.readFloat()} : null;
+                    TELA.post(() -> { Consumer<float[]> f = olhares.remove(id); if (f != null) f.accept(r); });
+                }
                 else if (o == Mao.ERRO) ultimoErro = de.readUTF();
                 else if (o == Mao.FOTO) {
                     int id = de.readInt();
@@ -137,7 +145,11 @@ final class Ligacao {
             TELA.post(() -> {       // ninguém pode ficar esperando uma resposta que não vem mais
                 for (Consumer<Boolean> f : gestos.values().toArray(new Consumer[0])) f.accept(false);
                 for (Consumer<Foto> f : fotos.values().toArray(new Consumer[0])) f.accept(null);
+                for (Consumer<Float> f : medidas.values().toArray(new Consumer[0])) f.accept(0f);
+                for (Consumer<float[]> f : olhares.values().toArray(new Consumer[0])) f.accept(null);
                 gestos.clear();
+                medidas.clear();
+                olhares.clear();
                 fotos.clear();
                 if (mudouFoco != null) mudouFoco.run();
             });
@@ -171,5 +183,21 @@ final class Ligacao {
         int id = ++l.numero;
         l.fotos.put(id, fim);
         l.mandar(s -> { s.writeByte(Mao.FOTO); s.writeInt(id); });
+    }
+    /** Espera até `ms` a pergunta Mobile/Desktop aparecer (ver Pergunta.achar); null: não apareceu. Um pedido novo encerra o anterior. */
+    static void pergunta(int ms, Consumer<float[]> fim) {
+        Ligacao l = atual;
+        if (!viva()) { fim.accept(null); return; }
+        int id = ++l.numero;
+        l.olhares.put(id, fim);
+        l.mandar(s -> { s.writeByte(Mao.OLHAR); s.writeInt(id); s.writeInt(ms); });
+    }
+    /** Quantos quadros por segundo este app desenha; 0: não deu para medir. Demora um pouco mais de 1 segundo. */
+    static void quadros(String app, Consumer<Float> fim) {
+        Ligacao l = atual;
+        if (!viva() || app == null) { fim.accept(0f); return; }
+        int id = ++l.numero;
+        l.medidas.put(id, fim);
+        l.mandar(s -> { s.writeByte(Mao.QUADROS); s.writeInt(id); s.writeUTF(app); });
     }
 }

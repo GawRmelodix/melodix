@@ -18,9 +18,30 @@ Toca a música no piano do jogo. Android 11 ou mais novo, 2 MB. Precisa ser ativ
 
 ### 💻 [Baixar o Melodix para PC](https://github.com/GawRmelodix/melodix/releases/latest/download/Melodix.zip)
 
-Converte print, PDF e MIDI e toca no jogo. 397 MB.
+Converte print, PDF e MIDI e toca no jogo. 398 MB.
 
 Os links baixam sempre a versão mais nova. As novidades ficam em [*Releases*](https://github.com/GawRmelodix/melodix/releases/latest).
+
+<!-- guias -->
+**📌 Tutoriais com prints:** [no celular](https://github.com/GawRmelodix/melodix#usar-no-celular) · [ativar o valkey-luz](https://github.com/GawRmelodix/melodix#ativar-o-valkey-luz) · [no computador](https://github.com/GawRmelodix/melodix#usar-o-programa-pronto-windows)
+
+## ⚠️ A música saiu MUITO (mas MUITO) diferente?
+
+> [!CAUTION]
+> **Se saiu MUITO, mas MUITO diferente, o erro foi SEU, não do aplicativo.** A gente se empenhou ao máximo pela fidelidade, até em celular batata. O app toca o arquivo que você deu: se o arquivo está errado, a música sai errada.
+
+**Antes de reclamar, confira da fonte até o aplicativo, nesta ordem:**
+
+1. **Na fonte:** aperte o play no site de onde você tirou a música. Já está diferente lá? É outra versão ou outro arranjo. Procure outro.
+2. **No arquivo:** é mesmo a música certa, para piano? O print está nítido, reto, com a folha branca e com **todas as páginas, na ordem**? Se tiver o MIDI, prefira o MIDI: ele não passa pela leitura da partitura.
+3. **No aplicativo:** ouça antes de ir para o jogo (**Ouvir antes** no valkey-luz, **Ver no piano** no PC). O campo **BPM** está vazio? Um número errado ali muda a velocidade da música toda.
+4. **No jogo:** toque uma das 4 músicas do **test drive**. Saiu certa? Então o app está funcionando, e o problema está no seu arquivo.
+
+**E no batata?** Testamos em um Galaxy A05 rodando o jogo a uns 33 FPS: saíram as 1407 notas de *It's Been So Long*, com o ritmo um pouco menos firme que em um celular forte. Abaixo de 30 FPS, o valkey-luz toca menos notas nas partes cheias, para não travar.
+
+Uma nota ou outra errada é diferente: a leitura de print e de PDF pode falhar. Conferiu os quatro passos e continua errado? Aí sim, [abra uma *Issue*](https://github.com/GawRmelodix/melodix/issues/new) com o link da música e o modelo do seu aparelho.
+
+<!-- fim dos guias -->
 
 ## Usar no celular
 
@@ -29,11 +50,23 @@ Os links baixam sempre a versão mais nova. As novidades ficam em [*Releases*](h
 3. Se o Google Play Protect disser *A verificação do app é recomendada*, toque em **Verificar app**. Quando aparecer *Este app parece seguro*, toque em **Instalar**.
 4. No Melodix Mobile, escolha o PDF, o print ou o MIDI e toque em **Abrir no valkey-luz**.
 5. No valkey-luz, toque em **Ativar** na primeira vez (veja abaixo) e depois em **Tocar no jogo**.
-6. Sente no piano do jogo, na opção *pc* ou *mobile*, e aperte **Tocar** na barrinha. Deixe a música pronta antes de sentar: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.
+6. Sente no piano do jogo. Se o jogo perguntar *Mobile* ou *Desktop*, espere um instante: o valkey-luz escolhe *Mobile* por você. Se já estava no *Desktop*, a música toca nele também. Depois aperte **Tocar** na barrinha. O jogo guarda a escolha: para trocar, saia do mapa e entre de novo. Deixe a música pronta antes de sentar: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.
 
 O Melodix Mobile funciona do Android 8 para cima, e o valkey-luz, do Android 11 para cima. Os dois precisam do *Android System WebView* atualizado.
 
 Se o Play Protect bloquear algum dos dois, não o desligue: abra uma *Issue* neste repositório com o texto do aviso e o modelo do celular.
+
+### Passo a passo com prints
+
+<img src="tutorial/celular-1.png" width="480" alt="Passo 1: No valkey-luz, comece pelo test drive: escolha uma das 4 músicas que já vêm no app.">
+
+<img src="tutorial/celular-2.png" width="480" alt="Passo 2: Toque em Ouvir antes. Funciona na hora, sem ativar nada.">
+
+<img src="tutorial/celular-3.png" width="480" alt="Passo 3: Toque em Tocar no jogo. No Roblox, sente no piano, aperte Tocar na barrinha e tire as mãos da tela.">
+
+<img src="tutorial/celular-4.png" width="480" alt="Passo 4: Para trocar de música sem sair do jogo, toque no símbolo de música da barrinha. O coração favorita, e a favorita sobe para o alto da lista. A lixeira tira só do app.">
+
+<img src="tutorial/celular-5.png" width="480" alt="Passo 5: Para converter a sua, escolha o PDF, o print ou o MIDI no Melodix Mobile e toque em Abrir no valkey-luz. Ela fica guardada na aba Histórico.">
 
 ### Ativar o valkey-luz
 
@@ -55,9 +88,9 @@ Deixe a depuração ligada enquanto joga: em alguns celulares, desligá-la para 
 
 **Tocou e não saiu som?** Confira o volume de mídia do celular.
 
-Essa autorização é ampla: ela permite controlar o celular como um cabo ligado a um computador permitiria. O valkey-luz só a usa para tocar na tela, fotografá-la, saber qual app está aberto, ir para a tela inicial e mostrar a barrinha. O código está em `valkey-luz/src`. Para tirar o acesso, desinstale o app e, na tela da *Depuração por Wi-Fi*, esqueça o dispositivo *valkey-luz*.
+Essa autorização é ampla: ela permite controlar o celular como um cabo ligado a um computador permitiria. O valkey-luz só a usa para tocar na tela, fotografá-la, saber qual app está aberto, medir a velocidade do jogo, ir para a tela inicial e mostrar a barrinha. O código está em `valkey-luz/src`. Para tirar o acesso, desinstale o app e, na tela da *Depuração por Wi-Fi*, esqueça o dispositivo *valkey-luz*.
 
-No piano *mobile*, o valkey-luz muda o tamanho das teclas para a música caber na tela, e fecha o chat do jogo se ele atrapalhar; o botão *RESET* do jogo desfaz o tamanho. A cada **Tocar**, ele também volta o tom (*Transposition*) para 0. Não mexa no piano durante a música: o app para, avisa e arruma quando você apertar **Tocar** de novo. Com a música tocando, **Parar** e **X** pedem um segundo toque. Para achar e conferir o piano, ele olha a tela ao apertar **Tocar** e quando alguém encosta nela durante a música; as fotos não são guardadas nem enviadas. Ele acha as teclas sozinho. Ler uma página leva alguns minutos e usa bastante memória. Em celular fraco, converta no computador e abra o `.mid` ou o `.ahk` no valkey-luz. Alguns jogos proíbem tocar automático, então confira as regras.
+No piano *mobile*, o valkey-luz muda o tamanho das teclas para a música caber na tela, e fecha o chat do jogo se ele atrapalhar; o botão *RESET* do jogo desfaz o tamanho. A cada **Tocar**, ele também volta o tom (*Transposition*) para 0. Não mexa no piano durante a música: o app para, avisa e arruma quando você apertar **Tocar** de novo. Com a música tocando, **Parar** e **X** pedem um segundo toque. O **–** minimiza a barrinha: fica só o piano redondo, e tocar nele abre de novo. Se o jogo estiver lento e a música tiver muitas notas, o app avisa e toca menos notas nas partes cheias: quanto mais lento, menos notas. Com o jogo a 30 quadros por segundo ou mais durante a música, toca todas. Para achar e conferir o piano, ele olha a tela ao apertar **Tocar**, quando alguém encosta nela durante a música e, antes de tocar, pouco depois de um toque seu no jogo, para ver se você sentou; as fotos não são guardadas nem enviadas. Ele acha as teclas sozinho. Ler uma página leva alguns minutos e usa bastante memória. Em celular fraco, converta no computador e abra o `.mid` ou o `.ahk` no valkey-luz. Alguns jogos proíbem tocar automático, então confira as regras.
 
 ## Usar o programa pronto (Windows)
 
@@ -76,6 +109,20 @@ O AutoHotkey já vem junto. O script gerado pede permissão de administrador, po
 | `Esc` | Sair |
 
 O Melodix abre em uma janela própria. Para encerrar, feche a janela: o AutoHotkey continua aberto. As músicas convertidas ficam em `arquivos\saida`; o botão **Abrir pasta** leva até lá.
+
+### Passo a passo no computador
+
+<img src="tutorial/pc-1.png" width="480" alt="Passo 1: Comece pelo test drive: escolha uma das 4 músicas que já vêm no Melodix.">
+
+<img src="tutorial/pc-2.png" width="480" alt="Passo 2: Clique em Ver no piano para ouvir sem abrir o Roblox.">
+
+<img src="tutorial/pc-3.png" width="480" alt="Passo 3: Clique em Abrir no AutoHotkey, aceite o pedido do Windows, clique no piano do jogo e aperte F1.">
+
+<img src="tutorial/pc-4.png" width="480" alt="Passo 4: Para converter a sua, solte os prints ou o PDF e clique em Converter. Com um MIDI, clique em Converter um arquivo MIDI.">
+
+<img src="tutorial/pc-5.png" width="480" alt="Passo 5: Na aba Histórico, clique na música para usar de novo, no coração para favoritar ou na lixeira para tirar da lista. Em Adicionar arquivos .ahk entram os que você já tem.">
+
+<img src="tutorial/pc-6.png" width="480" alt="Passo 6: Na aba Personalização, escolha um estilo pronto ou troque as cores, o fundo e os efeitos.">
 
 ## Achar a música
 

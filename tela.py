@@ -8,6 +8,7 @@ from pathlib import Path
 
 import gradio as gr
 
+import historico
 import personalizar
 import piano
 import registro
@@ -37,7 +38,7 @@ def go(files, nome, keys, bpm, columns, armadura, progress=gr.Progress()):
     return _rodar(lambda etapa: convert(files, 88 if keys.startswith("88") else 61, bpm if bpm and bpm > 0 else None,
                                         {"Automático": "auto"}.get(columns, columns), etapa,
                                         None if armadura == "Automática" else int(armadura), nome=nome),
-                  progress, "Tente outro print com mais zoom.")
+                  progress, "Tente outro print com mais zoom.", files)
 
 
 def go_midi(arquivo, nome, keys, bpm, progress=gr.Progress()):
@@ -46,10 +47,10 @@ def go_midi(arquivo, nome, keys, bpm, progress=gr.Progress()):
     registro.anotar(f"MIDI: {(os.path.basename(arquivo), os.path.getsize(arquivo))} | nome={nome!r} | {keys} | BPM={bpm}")
     return _rodar(lambda etapa: convert_midi(arquivo, 88 if keys.startswith("88") else 61,
                                              bpm if bpm and bpm > 0 else None, etapa, nome=nome),
-                  progress, "Tente outro arquivo.")
+                  progress, "Tente outro arquivo.", [arquivo])
 
 
-def _rodar(converter, progress, dica):
+def _rodar(converter, progress, dica, origem):
     """Roda a conversão, anota cada etapa e devolve o que a tela mostra."""
     inicio = time.monotonic()
 
@@ -68,14 +69,51 @@ def _rodar(converter, progress, dica):
         return falha(str(e) if isinstance(e, RuntimeError) else
                      f"Não consegui converter ({type(e).__name__}: {e}). {dica}")
     registro.anotar(f"Pronto em {time.monotonic() - inicio:.0f}s: {i}")
+    try:
+        historico.guardar(historico.identidade(origem), out)
+    except OSError:
+        registro.erro("Não guardei no histórico")
     return (gr.update(value=str(out), interactive=True), visual.resultado(Path(out).stem, i), str(out),
+            *[gr.update(interactive=True)] * 2)
+
+
+def do_historico(id_):
+    """Uma música do Histórico ou do test drive volta para o painel Resultado, pronta para usar."""
+    achada = historico.abrir(id_ or "")
+    if not achada:
+        return falha("Essa música não está mais no Histórico.", "Não achei a música")
+    return _pronta(*achada, "Pronta. Clique em Ver no piano para ouvir aqui, ou em Abrir no AutoHotkey para tocar no jogo.")
+
+
+def adicionar_ahk(arquivos):
+    """Os .ahk que a pessoa já tem entram na lista, sem mexer nos arquivos dela."""
+    entraram, ruins = historico.importar(arquivos or [])
+    if entraram:
+        gr.Info(f"{entraram} {'música adicionada' if entraram == 1 else 'músicas adicionadas'} ao Histórico.", title="Pronto")
+    if ruins:
+        gr.Warning("Não consegui ler: " + escape(", ".join(ruins[:5]) + (f" e mais {len(ruins) - 5}" if len(ruins) > 5 else "")) + ".", title="Atenção")
+    return None
+
+
+def ultima():
+    """Ao abrir o programa, a última música convertida já está pronta."""
+    try:
+        achada = historico.ultima()
+    except Exception:
+        registro.erro("Última música não abriu")
+        achada = None
+    return _pronta(*achada, "Última música convertida") if achada else [gr.skip()] * 5
+
+
+def _pronta(musica, caminho, texto):
+    return (gr.update(value=caminho, interactive=True), visual.do_historico(musica, texto), caminho,
             *[gr.update(interactive=True)] * 2)
 
 
 def tocar(caminho):
     """Abre o .ahk gerado no AutoHotkey que acompanha o programa (depois é só F1 no jogo)."""
     if not caminho or not os.path.isfile(caminho):
-        raise gr.Error("Converta uma partitura primeiro.")
+        raise gr.Error("Essa música não está mais aqui. Escolha outra no Histórico." if caminho else "Converta uma partitura primeiro.")
     if AHK.is_file():
         subprocess.Popen([str(AHK), caminho])
     elif hasattr(os, "startfile"):
@@ -91,7 +129,7 @@ def tocar(caminho):
 def ver_no_piano(caminho):
     """Prepara a prévia: as mesmas teclas e tempos que o .ahk manda para o jogo."""
     if not caminho or not os.path.isfile(caminho):
-        raise gr.Error("Converta uma música primeiro.")
+        raise gr.Error("Essa música não está mais aqui. Escolha outra no Histórico." if caminho else "Converta uma música primeiro.")
     try:
         notas = previa.ler(caminho)
     except Exception as e:
@@ -163,6 +201,12 @@ with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete
                 gr.HTML(visual.TECLAS, padding=False)
         logs = gr.Button("Deu problema? Abrir registros", size="sm", elem_id="logs")
         sair = gr.Button("Encerrar o Melodix", size="sm", visible=False)
+    with gr.Column(elem_id="tela-historico", elem_classes="painel"):
+        gr.HTML(visual.HISTORICO, padding=False)
+        prontos = gr.UploadButton("Adicionar arquivos .ahk", file_count="multiple", file_types=[".ahk"], type="filepath", elem_id="hist-ahk")
+        gr.HTML(visual.LISTA, padding=False)
+        escolha = gr.Textbox(visible="hidden", container=False)
+        abrir_historico = gr.Button(visible="hidden", elem_id="hist-abrir")
     with gr.Column(elem_id="tela-piano", elem_classes="painel"):
         with gr.Row(elem_id="piano-topo"):
             voltar = gr.Button("← Voltar", size="sm", scale=0, min_width=110, elem_id="voltar")
@@ -191,6 +235,10 @@ with gr.Blocks(title="Melodix", analytics_enabled=False, fill_width=True, delete
                 go_midi, [midi, nome, keys, bpm], saidas, show_progress_on=info)):
         conversao.success(terminar, None, trava, show_progress="hidden")
         conversao.failure(terminar, None, trava, show_progress="hidden")
+        conversao.success(None, None, None, js="() => window.melodixHistorico()")
+    abrir_historico.click(do_historico, escolha, saidas, show_progress="hidden", js="() => window.melodixEscolha")
+    prontos.upload(adicionar_ahk, prontos, prontos, show_progress="hidden").then(None, None, None, js="() => window.melodixHistorico()")
+    demo.load(ultima, None, saidas, show_progress="hidden")
     play.click(tocar, gerado, None)
     ver.click(ver_no_piano, gerado, [titulo, previa_dados], show_progress="hidden").success(
         None, previa_dados, None, js="d => window.melodixPiano.abrir(d)")
@@ -210,5 +258,6 @@ def servir(jan):
     except OSError as e:
         print(f"Aviso: não consegui criar {SAIDA}: {e}")
     demo.queue().launch(server_name="127.0.0.1", server_port=jan.porta, inbrowser=False, quiet=True,
-                        prevent_thread_lock=True, allowed_paths=[str(SAIDA)], theme=visual.tema(), css=visual.CSS + piano.CSS,
-                        head=piano.HEAD + personalizar.HEAD, app_kwargs={"routes": personalizar.ROTAS})
+                        prevent_thread_lock=True, allowed_paths=[str(SAIDA), str(historico.PASTA)], theme=visual.tema(), css=visual.CSS + piano.CSS,
+                        head=piano.HEAD + "<script>window.melodixTestes=" + json.dumps(historico.titulos_de_teste()).replace("<", "\\u003c") + "</script>"
+                        + personalizar.HEAD, app_kwargs={"routes": personalizar.ROTAS + historico.ROTAS})

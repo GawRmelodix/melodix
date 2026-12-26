@@ -72,6 +72,11 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 @media(max-width:640px){#m-aba{width:100vw;border-left:0}body.personalizando{overflow:hidden}#topo #abas button{padding:10px 4px;font-size:14px}#m-bv h1{font-size:27px}}
 @media(max-height:480px){body.ver-piano #topo{display:none}}
 </style>
+<script>      // celular com o WebView de fábrica (Android 11) não tem estes três
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...n) { this.textContent = ''; this.append(...n); };
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', {value(i) { return this[i < 0 ? this.length + i : i]; }});
+if (!String.prototype.replaceAll) String.prototype.replaceAll = function (a, b) { return this.split(a).join(b); };
+</script>
 </head>
 <body>
 <header id="topo">
@@ -88,7 +93,7 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 <h2>Preparação</h2>
 <p class="nota" id="permissao" role="status"></p>
 <button class="botao forte" id="ativar" type="button">Ativar</button>
-<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e simplifica acordes com mais de 6 notas.</span></label>
+<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e toca menos notas nas partes muito cheias.</span></label>
 </section>
 <section class="painel" id="partitura">
 <h2>Música</h2>
@@ -111,6 +116,11 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 </section>
 <p class="nota" id="rodape" hidden><span id="versao"></span> <button type="button" id="copiar">Copiar informações para suporte</button></p>
 </div>
+<section id="tela-historico" class="painel">
+<h2>Histórico</h2>
+<p class="nota">Tudo que você converte ou abre fica aqui, junto das de teste. Toque na música para usar, ou no coração para favoritar. A lixeira tira só daqui: o seu arquivo continua no celular.</p>
+<div id="hist-lista"></div>
+</section>
 <section id="tela-piano" class="painel">
 <div id="piano-topo"><button id="voltar" class="botao" type="button">← Voltar</button><h2 id="titulo"></h2></div>
 <!--PIANO_HTML-->
@@ -137,8 +147,8 @@ window.aoTocar = async tocando => {      // a tela não apaga enquanto toca
 window.melodixGuarda = (() => {
   const PADRAO = /*PADRAO_JSON*/, app = window.MelodixApp || window.Valkey, urls = {}; let bd;
   if (!app) for (const a of Object.values(PADRAO.areas)) a.img = null;       // no site as imagens não vão junto
-  if (window.Valkey) PADRAO.areas.barra = {...PADRAO.areas.resultado, x: 50, y: 42};
-  const abrir = () => bd ||= new Promise((sim, nao) => { const r = indexedDB.open('visual', 1); r.onupgradeneeded = () => r.result.createObjectStore('imagens'); r.onsuccess = () => sim(r.result); r.onerror = () => { bd = null; nao(r.error); }; });
+  if (window.Valkey) { PADRAO.areas.barra = {...PADRAO.areas.resultado, x: 50, y: 42}; PADRAO.areas.historico = {...PADRAO.areas.resultado}; }
+  const abrir = () => bd = bd || new Promise((sim, nao) => { const r = indexedDB.open('visual', 1); r.onupgradeneeded = () => r.result.createObjectStore('imagens'); r.onsuccess = () => sim(r.result); r.onerror = () => { bd = null; nao(r.error); }; });
   const usar = async (modo, f) => { const t = (await abrir()).transaction('imagens', modo), r = f(t.objectStore('imagens')); return new Promise((sim, nao) => { t.oncomplete = () => sim(r.result); t.onerror = t.onabort = () => nao(Object.assign(new Error(), {status: 507})); }); };
   const trocar = (area, b) => { const velha = urls[area]; urls[area] = b ? URL.createObjectURL(b) : ''; if (velha) setTimeout(() => URL.revokeObjectURL(velha), 5000); };
   return {
@@ -156,28 +166,36 @@ window.melodixGuarda = (() => {
   };
 })();
 window.melodixCor = (cor, claro) => (window.MelodixApp || window.Valkey)?.cor?.(cor, claro);
-window.melodixNomes = {partitura: 'Painel Música', ...(window.Valkey && {barra: 'Barrinha do jogo'})};
-// a barrinha fica fora desta página: vai para o Android já pronta, em uma imagem parada (GIF animado pesaria no jogo)
-if (window.Valkey?.barra) {
-  let relogio, ultima = '', vez = 0;
-  window.melodixBarra = d => { clearTimeout(relogio); relogio = setTimeout(async () => {
-    const chave = JSON.stringify(d), eu = ++vez; if (chave === ultima) return;
+window.melodixNomes = {partitura: 'Painel Música', ...(window.Valkey && {barra: 'Barrinha do jogo', historico: 'Janela histórico'})};
+// a barrinha e a janela do histórico ficam fora desta página: vão para o Android já prontas, em uma imagem parada (GIF animado pesaria no jogo)
+if (window.Valkey?.janela) {
+  const estados = {};
+  window.melodixBarra = (area, d) => { const e = estados[area] = estados[area] || {ultima: '', vez: 0}; clearTimeout(e.relogio); e.relogio = setTimeout(async () => {
+    const chave = JSON.stringify(d), eu = ++e.vez; if (chave === e.ultima) return;
     let b64 = '';
     if (d.url) try {
-      const foto = await createImageBitmap(await (await fetch(d.url)).blob()), t = document.createElement('canvas'), W = t.width = 960, H = t.height = 200, c = t.getContext('2d');
+      const foto = await createImageBitmap(await (await fetch(d.url)).blob()), t = document.createElement('canvas'), W = t.width = 960, H = t.height = area === 'barra' ? 200 : 720, c = t.getContext('2d');
       c.fillStyle = d.cores[0]; c.fillRect(0, 0, W, H); c.globalAlpha = d.op; c.imageSmoothingQuality = 'high';
       const k = d.modo === 'cover' ? Math.max(W / foto.width, H / foto.height) : H / foto.height, w = foto.width * k, h = foto.height * k;
-      if (d.modo === 'mosaico') for (let x = 0; x < W; x += w) c.drawImage(foto, x, 0, w, h);
+      if (d.modo === 'mosaico') { const q = area === 'barra' ? 1 : 3; for (let y = 0; y < q; y++) for (let x = 0; x < W; x += w / q) c.drawImage(foto, x, y * H / q, w / q, h / q); }
       else c.drawImage(foto, (W - w) * d.x / 100, (H - h) * d.y / 100, w, h);
       foto.close(); b64 = t.toDataURL('image/jpeg', .88).split(',')[1];
     } catch { }                                    // sem a imagem, a barrinha fica só com as cores
-    if (eu !== vez) return;
-    ultima = chave; Valkey.barra(d.cores.join(), b64);
+    if (eu !== e.vez) return;
+    e.ultima = chave; Valkey.janela(area, d.cores.join(), b64);
   }, 300); };
 }
-window.melodixAjuda = window.Valkey ? `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
-<p>O valkey-luz encosta nas teclas do piano do jogo por você. Antes da primeira música, ele precisa ser <b>ativado</b>.</p></div>
-<p class="sub">São três passos:</p>
+if (window.Valkey?.favorita) { let ultima = ''; window.melodixFavorita = (emoji, cor) => { window.valkeyFavorita = [emoji, cor]; window.valkeyHistorico?.(); if (ultima !== emoji + cor) { ultima = emoji + cor; Valkey.favorita(emoji, cor); } }; }
+const TESTES = window.Valkey?.testes ? JSON.parse(Valkey.testes()) : [];
+window.melodixAjuda = window.Valkey ? `<div class="m-alerta m-teste"><h1 id="m-bv-titulo">Comece pelo test drive</h1>
+<p>O app já vem com ${TESTES.length} músicas prontas. Você testa sem baixar nem converter nada.</p></div>
+<section class="m-drive"><h2>Escolha uma música</h2>
+<div class="m-testes">${TESTES.map((t, i) => `<button type="button" data-teste="${i}">${t.titulo}</button>`).join('')}</div>
+<ol><li><b>Ouvir agora:</b> escolha uma acima e toque em <b>Ouvir antes</b>. Funciona na hora, sem ativar nada.</li>
+<li><b>Tocar no Roblox:</b> toque em <b>Tocar no jogo</b>. Na primeira vez, o app guia você para ativar (passo 1, logo abaixo).</li>
+<li>No jogo, <b>sente no piano</b>, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li>
+<li>Quer outra? Toque em <b>♫</b> na barrinha: todas estão na lista.</li></ol></section>
+<p class="sub">Para tocar no jogo e usar as suas músicas:</p>
 <div class="m-caminhos">
 <section class="melhor"><h2>1. Ativar <em>Só na primeira vez</em></h2>
 <ol><li>Ligue o <b>Wi-Fi</b> e toque em <b>Ativar</b>. O app abre cada tela do celular para você.</li>
@@ -187,17 +205,21 @@ window.melodixAjuda = window.Valkey ? `<div class="m-alerta"><h1 id="m-bv-titulo
 <p>No Xiaomi, Redmi ou POCO, ligue também <b>Depuração USB</b> e <b>Depuração USB (Configurações de segurança)</b>, na mesma lista. Não precisa de computador. Se o celular reiniciar, toque em Ativar e ligue a depuração de novo; quase sempre é sem código.</p><p>No Samsung, o <b>Bloqueador automático</b> para a música. Se você só pausar por 30 minutos, ele volta sozinho. O app avisa e mostra onde fica.</p><p>Tocou e não saiu som? Aumente o volume do celular.</p></section>
 <section><h2>2. Trazer a música</h2>
 <ol><li>Tem um <b>MIDI</b>? Toque em <b>Escolher MIDI ou .ahk</b>.</li>
-<li>Tem <b>PDF ou print</b>? Converta no Melodix Mobile e toque lá em <b>Abrir no valkey-luz</b>.</li>
+<li>Tem <b>PDF ou print</b>? Converta no app <b>Melodix Mobile</b>. A música aparece sozinha aqui, na aba <b>Histórico</b>.</li>
 <li>Não tem nada? Procure a música no Online Sequencer, ouça e baixe o <b>MIDI</b>.</li></ol>
 <a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
 <section><h2>3. Tocar no jogo</h2>
 <ol><li>Toque em <b>Tocar no jogo</b>. O Roblox abre com uma barrinha por cima.</li>
-<li>Sente no piano e escolha <b>Desktop</b> ou <b>Mobile</b>: os dois funcionam. O jogo pede <b>dois toques</b> no mesmo botão.</li>
+<li>Sente no piano. Se o jogo perguntar <b>Mobile</b> ou <b>Desktop</b>, espere um instante: o app escolhe <b>Mobile</b> por você e avisa na barrinha. Já estava no Desktop? A música toca nele também.</li>
 <li>Com o piano aberto, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li></ol>
 <p>Ele acha as teclas sozinho e começa depois de alguns segundos. Deixe a música pronta <b>antes</b> de sentar no piano: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.</p></section>
 </div>
+<section class="m-depois"><h2>Suas músicas</h2>
+<p>A aba <b>Histórico</b> guarda tudo que você converte ou abre. Toque em uma música para usar de novo, sem procurar o arquivo.</p></section>
+<section class="m-depois"><h2>Trocar de música sem sair do jogo</h2>
+<p>Toque em <b>♫</b> na barrinha: abre a lista das suas músicas no meio da tela. Toque em uma e aperte <b>Tocar</b>. Tudo que você converte no Melodix Mobile ou abre aqui entra nessa lista sozinho, mesmo sem tocar e sem salvar arquivo. Ficam as 50 últimas. Toque no <b>coração</b> para favoritar: a música sobe para o alto, a borda muda de cor e ela nunca sai da lista. O emoji você escolhe em <b>Personalização</b>. O <b>–</b> encolhe a lista e o <b>X</b> fecha.</p></section>
 <section class="m-depois"><h2>Durante a música</h2>
-<p>Não mexa no piano nem abra o chat. Se mexer, o app para e avisa: aperte <b>Tocar</b> e ele arruma tudo. Celular fraco? Ligue o <b>Modo leve</b>. Alguns jogos proíbem tocar automático, então confira as regras.</p></section>` : `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
+<p>Não mexa no piano nem abra o chat. Se mexer, o app para e avisa: aperte <b>Tocar</b> e ele arruma tudo. A barrinha atrapalha? O botão <b>–</b> minimiza: fica só o piano redondo, e tocar nele abre a barrinha de novo. Se o jogo estiver lento e a música tiver muitas notas, o app avisa e toca menos notas nas partes cheias. Alguns jogos proíbem tocar automático, então confira as regras.</p></section>` : `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
 <p>O Melodix não acha a música sozinho. Sem um <b>MIDI</b> ou uma <b>partitura de piano</b>, ele não tem o que tocar.</p></div>
 <p class="sub">Escolha um dos três caminhos:</p>
 <div class="m-caminhos">
@@ -243,6 +265,12 @@ function falhou(e) {
   if (!(e instanceof Motor.Aviso)) console.error(e);
   mostrar([d], false);
 }
+// o que vale conferir: numa caixinha à parte. Já vem aberta quando pode estar faltando um pedaço da música
+function dicas(avisos) {
+  if (!avisos.length) return [];
+  const d = el('details', 'dicas'), s = el('summary', '', 'Vale conferir '), l = el('ul'); d.open = avisos.some(a => a.startsWith('ATENÇÃO'));
+  s.append(el('span', '', `(${avisos.length} ${avisos.length === 1 ? 'dica' : 'dicas'})`)); l.append(...avisos.map(a => el('li', '', a.replace(/^ATENÇÃO:\s*/, '')))); d.append(s, l); return [d];
+}
 function converter() {
   if (!origem) return;
   try {
@@ -262,11 +290,24 @@ function converter() {
       itens.push(el('p', 'pronto', r.titulo), numeros([[r.notas, 'notas lidas'], [r.tocam, 'vão tocar'], [r.pico + '/s', 'pico']]));
       const p = origem.partitura, bpms = p ? (bpm >= 20 && bpm <= 400 ? [] : p.andamento) : r.bpms;
       if (bpms.length) itens.push(el('p', 'nota', (p ? 'BPM lido da partitura: ' : 'BPM do MIDI: ') + bpms.join(' → ')));
-      if (r.tocam < r.notas) itens.push(el('p', 'aviso', `${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`));
-      for (const a of p ? p.avisos.filter(a => !bpm || !/BPM/.test(a)) : r.avisos) itens.push(el('p', 'aviso', a));
+      const avisos = p ? p.avisos.filter(a => !bpm || !/BPM/.test(a)) : [...r.avisos];
+      if (r.tocam < r.notas) avisos.unshift(`${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`);
+      itens.push(...dicas(avisos));
     }
-    mostrar(itens, true);
+    mostrar(itens, true); historico();
   } catch (e) { falhou(e); }
+}
+// tudo que converte fica no histórico do valkey-luz, para trocar de música dentro do jogo. O id vem do arquivo: mudar nome ou BPM troca a mesma linha
+function historico() {
+  const guardar = window.Valkey ? Valkey.guardar && ((...a) => Valkey.guardar(...a)) : window.MelodixApp?.historico && ((...a) => MelodixApp.historico(...a));
+  if (!guardar || !atual.notas.length) return;
+  if (!origem.id) {
+    let a = 0x811c9dc5, b = 0x1b873593;
+    for (const c of origem.bytes) { a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ b >>> 15; }
+    origem.id = [a, b, origem.bytes.length].map(n => (n >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+  if (origem.voltou && localStorage.guardada === origem.id) return;       // só reabriu o app: já foi antes
+  guardar(origem.id, atual.titulo, atual.notas.map(n => n.join()).join(";"));
 }
 
 // ---- partitura: lida aqui mesmo por leitor/leitor.js ----
@@ -306,10 +347,10 @@ async function abrirPdf(f, conta) {
 const novoLeitor = () => new Worker('leitor/leitor.js', {type: 'module'});
 let adiantado = null;
 const dispensar = () => { adiantado?.terminate(); adiantado = null; };       // no app, o leitor já vai abrindo enquanto a pessoa escolhe o arquivo
-if (window.MelodixApp) { $('escolher').addEventListener('click', () => { if (!leitura) adiantado ||= novoLeitor(); }); $('arquivo').addEventListener('cancel', dispensar); }
+if (window.MelodixApp) { $('escolher').addEventListener('click', () => { if (!leitura) adiantado = adiantado || novoLeitor(); }); $('arquivo').addEventListener('cancel', dispensar); }
 async function lerPartitura(arquivos) {
   parar();
-  if (window.Valkey) throw new Motor.Aviso('PDF e print se convertem no Melodix Mobile. Ele gera o .mid para abrir aqui.');
+  if (window.Valkey) throw new Motor.Aviso('PDF e print se convertem no Melodix Mobile. Depois, a música aparece sozinha na aba Histórico.');
   if (!temLeitor) throw new Motor.Aviso(location.protocol === 'file:' ? 'Para ler PDF ou print, abra o Melodix pelo site.' : 'Este navegador está antigo para ler partitura. Atualize o Chrome (ou o Edge) e tente de novo.');
   if (arquivos.reduce((s, f) => s + f.size, 0) > 150e6) throw new Motor.Aviso('São arquivos demais de uma vez. Divida a música em partes.');
   atual = origem = null;
@@ -340,7 +381,7 @@ async function lerPartitura(arquivos) {
       // vários pedaços por vez; se a última leitura derrubou o app ou se faltar memória no meio, um pedaço por vez
       let refazendo = false, umSo = false; try { umSo = localStorage.lendo === '1'; localStorage.lendo = '1'; } catch { }
       const abrirLeitor = () => {
-      eu.w ||= novoLeitor();
+      eu.w = eu.w || novoLeitor();
       eu.w.onerror = e => nao(new Error(e.message || 'worker'));
       eu.w.onmessage = ({data: m}) => {
         if (m.nucleo) return MelodixApp.nucleo(m.nucleo, m.b64);
@@ -395,6 +436,14 @@ $('ver').onclick = () => {
 };
 $('voltar').onclick = () => history.state?.piano ? history.back() : melodixPiano.fechar();
 addEventListener('popstate', () => melodixPiano.fechar());      // o botão voltar do celular fecha o piano
+/** Trocar de aba ou de música com o piano aberto fecha ele primeiro: senão a tela fica na música antiga. */
+function sairDoPiano(depois) {
+  if (!document.body.classList.contains('ver-piano')) return depois();
+  melodixPiano.fechar();
+  if (!history.state?.piano) return depois();
+  addEventListener('popstate', () => setTimeout(depois, 50), {once: true}); history.back();
+}
+document.addEventListener('click', e => { if (document.body.classList.contains('ver-piano') && e.target.closest?.('#abas [data-aba=converter], #abas [data-aba=historico]')) sairDoPiano(() => scrollTo(0, 0)); });
 addEventListener('resize', () => {
   if (!document.body.classList.contains('ver-piano') || $('piano-rolo').clientWidth === largura) return;
   largura = $('piano-rolo').clientWidth; melodixPiano.remontar();
@@ -412,7 +461,7 @@ $('mid').onclick = () => { if (atual) baixar(atual.titulo + '.mid', midi()); };
 if (window.Valkey) {
   $('logo').src = 'icone.png'; $('aba-ajuda').textContent = 'Como usar'; document.querySelector('[data-aba=converter]').textContent = 'Tocar';
   document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo'; $('escolher').textContent = 'Escolher MIDI ou .ahk'; $('arquivo').multiple = false;
-  $('ajuda').textContent = 'Tem só o PDF ou print? Converta no Melodix Mobile: ele gera o .mid para abrir aqui.';
+  $('ajuda').textContent = 'Tem só o PDF ou print? Converta no Melodix Mobile: a música aparece sozinha na aba Histórico.';
   $('jogo').hidden = false; $('baixar').hidden = $('mid').hidden = $('teclado').hidden = true;
   $('ver').textContent = 'Ouvir antes'; $('ver').classList.remove('forte');
   $('sobre').textContent = 'Tocar no jogo abre o Roblox com uma barrinha. Com o piano aberto, aperte Tocar nela: o app acha as teclas sozinho.';
@@ -426,11 +475,55 @@ if (window.Valkey) {
     $('permissao').textContent = s.ativo ? 'Ativado. Tudo pronto para tocar.' : 'Falta ativar para o app tocar as teclas no jogo.';
     $('ativar').hidden = s.ativo; $('leve').checked = s.leve; $('versao').textContent = 'valkey-luz ' + s.versao + '.';
     if (s.ultima && !atual && !origem) {
-      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
+      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', TESTES.some(t => t.titulo === ultima) ? 'Pronta para testar' : 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
     }
   };
+  // a aba Histórico: a mesma lista da janela ♫ do jogo
+  if (Valkey.historico) {
+    const aba = el('button', '', 'Histórico'); aba.type = 'button'; aba.dataset.aba = 'historico'; aba.setAttribute('aria-pressed', 'false');
+    document.querySelector('[data-aba=converter]').after(aba); $('abas').classList.add('quatro');
+    const faz = q => { const s = (Date.now() - q) / 1000, r = new Intl.RelativeTimeFormat('pt-BR', {numeric: 'auto'}); return s < 60 ? 'agora' : s < 3600 ? r.format(-Math.floor(s / 60), 'minute') : s < 86400 ? r.format(-Math.floor(s / 3600), 'hour') : r.format(-Math.floor(s / 86400), 'day'); };
+    const sair = () => { document.body.classList.remove('ver-historico'); aba.setAttribute('aria-pressed', 'false'); document.querySelector('[data-aba=converter]').setAttribute('aria-pressed', 'true'); };
+    const usar = (titulo, dados, nota) => {
+      parar(); origem = null; atual = {titulo, ahk: '', notas: dados.split(';').map(x => x.split(',').map(Number))};
+      mostrar([el('p', 'pronto', titulo), el('p', 'nota', nota)], true); sair(); sairDoPiano(rolar);
+    };
+    document.addEventListener('click', e => {      // test drive das boas-vindas
+      const t = TESTES[e.target.closest?.('[data-teste]')?.dataset.teste]; if (!t) return;
+      melodixVisual.fecharAjuda(); usar(t.titulo, t.dados, 'Pronta. Toque em Ouvir antes para escutar aqui, ou em Tocar no jogo para ir ao Roblox.');
+    });
+    window.valkeyHistorico = () => {
+      if (!document.body.classList.contains('ver-historico')) return;
+      const l = JSON.parse(Valkey.historico()), [emoji, cor] = window.valkeyFavorita || ['❤️', '#ff4d5e'];
+      $('hist-lista').replaceChildren(...l.map(m => {
+        const d = el('div', 'hist'), c = el('button', 'cor', m.favorita ? emoji : '♡'), a = el('button', 'abre'), seg = Math.floor(m.dura / 1000);
+        c.type = a.type = 'button'; c.setAttribute('aria-label', (m.favorita ? 'Tirar das favoritas: ' : 'Favoritar ') + m.titulo); if (m.favorita) d.style.borderColor = cor;
+        a.append(el('b', '', m.titulo), el('small', '', `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}, ${m.notas} notas, ${m.teste ? 'para testar' : faz(m.quando)}`));
+        c.onclick = () => { Valkey.favoritar(m.id, !m.favorita); valkeyHistorico(); };
+        a.onclick = () => {
+          const n = Valkey.musica(m.id); if (!n) return valkeyHistorico();
+          usar(m.titulo, n, `Do histórico: ${m.notas} notas.`);
+        };
+    const x = el('button', 'lixo'), LIXO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    if (!m.fixa) {       // as do test drive ficam sempre na lista
+      x.type = 'button'; x.innerHTML = LIXO; x.title = 'Apagar da lista'; x.setAttribute('aria-label', 'Apagar da lista: ' + m.titulo);
+      x.onclick = () => {
+        if (!x.classList.contains('certeza')) { x.classList.add('certeza'); x.textContent = 'Apagar?'; setTimeout(() => { x.classList.remove('certeza'); x.innerHTML = LIXO; }, 4000); return; }
+        Valkey.apagar(m.id);
+        if (!atual && !origem) { ultima = ''; $('resultado').innerHTML = '<div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div>'; $('jogo').disabled = true; }
+        valkeyEstado();
+      };
+    }
+        d.append(c, a); if (Valkey.apagar && !m.fixa) d.append(x); return d;
+      }));
+      if (!l.length) $('hist-lista').append(Object.assign(el('div', 'vazio'), {innerHTML: '<b>Nenhuma música ainda</b>Converta uma no Melodix Mobile ou abra um MIDI na aba Tocar.'}));
+    };
+    aba.addEventListener('click', () => setTimeout(() => { scrollTo(0, 0); valkeyHistorico(); }));
+    const estado = valkeyEstado; window.valkeyEstado = () => { estado(); valkeyHistorico(); };       // voltou ao app: pode ter chegado música nova
+    window.valkeySairHistorico = sair;
+  }
   valkeyEstado();
-  window.valkeyAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+  window.valkeyAbrir = (nome, b64) => { window.valkeySairHistorico?.(); if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
 // dentro do Melodix Mobile (Android)
 if (window.MelodixApp) {
@@ -443,12 +536,17 @@ if (window.MelodixApp) {
     $('sobre').textContent = tem ? 'Abrir no valkey-luz manda a música pronta para tocar no jogo.' : 'Para tocar no jogo do celular, abra o .mid no app valkey-luz.';
   };
   melodixEstado();
+  window.melodixGuardou = (id, ok) => {
+    if (!ok || origem?.id !== id) return;
+    try { localStorage.guardada = id; } catch { }
+    if (atual && !$('no-historico')) { const p = el('p', 'nota', 'Guardada no valkey-luz: no jogo, toque em ♫ na barrinha para escolher.'); p.id = 'no-historico'; $('resultado').append(p); }
+  };
   window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
 if (!window.Valkey) try {
   const u = JSON.parse(localStorage.ultima || 'null');
   if (u) {
-    origem = {nome: u.nome, bytes: Uint8Array.from(atob(u.midi), c => c.charCodeAt(0)), ahk: null, partitura: u.partitura}; converter();
+    origem = {nome: u.nome, bytes: Uint8Array.from(atob(u.midi), c => c.charCodeAt(0)), ahk: null, partitura: u.partitura, voltou: true}; converter();
     if (atual) $('resultado').prepend(el('p', 'nota', 'Última partitura lida'));
   }
 } catch { }

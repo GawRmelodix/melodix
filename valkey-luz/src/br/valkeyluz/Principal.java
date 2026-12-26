@@ -52,6 +52,7 @@ public final class Principal extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Historico.comecar(this);
         tela = new WebView(this);
         tela.setBackgroundColor(0xFF0B1A33);
         base = new FrameLayout(this);
@@ -194,6 +195,7 @@ public final class Principal extends Activity {
                 comecar();
             });
         }
+        @JavascriptInterface public void guardar(String id, String titulo, String notas) { if (Historico.guardar(Principal.this, id, titulo, notas)) Tocador.chegouMusica(); }
         @JavascriptInterface public void repetir() { runOnUiThread(() -> { if (Musica.ler(Principal.this)) comecar(); }); }
         @JavascriptInterface public void ativar() { runOnUiThread(Principal.this::pedirPermissao); }
         @JavascriptInterface public void cor(String hex, boolean claro) {       // as barras do celular acompanham a cor escolhida
@@ -207,10 +209,37 @@ public final class Principal extends Activity {
                 base.setSystemUiVisibility(claro ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
             });
         }
-        @JavascriptInterface public void barra(String cores, String jpg) {      // o visual da barrinha do jogo
-            if (!Papel.guardar(Principal.this, cores, jpg)) return;
+        @JavascriptInterface public void janela(String qual, String cores, String jpg) {      // o visual da barrinha e do histórico
+            if (!Papel.guardar(Principal.this, qual, cores, jpg)) return;
             runOnUiThread(() -> { if (Tocador.atual != null) Tocador.atual.vestir(); });
         }
+        /** As que já vêm no app, para o test drive das boas-vindas. */
+        @JavascriptInterface public String testes() {
+            org.json.JSONArray l = new org.json.JSONArray();
+            try { for (String[] s : Historico.testes(Principal.this)) l.put(new JSONObject().put("titulo", s[0]).put("dados", s[1])); }
+            catch (org.json.JSONException e) { Musica.anotar(Principal.this, "testes: " + e); }
+            return l.toString();
+        }
+        /** A aba Histórico: a mesma lista da janela do jogo. */
+        @JavascriptInterface public String historico() {
+            org.json.JSONArray l = new org.json.JSONArray();
+            try {
+                for (Historico.Musica m : Historico.lista(Principal.this)) l.put(new JSONObject().put("id", m.id).put("titulo", m.titulo).put("notas", m.notas)
+                        .put("dura", m.dura).put("quando", m.quando).put("favorita", m.favorita).put("teste", Historico.deTeste(m)).put("fixa", m.fixa));
+            } catch (org.json.JSONException e) { Musica.anotar(Principal.this, "historico: " + e); }
+            return l.toString();
+        }
+        @JavascriptInterface public String musica(String id) { String d = id.matches("[0-9a-f]{4,32}") ? Historico.dados(Principal.this, id) : null; return d == null ? "" : d; }
+        @JavascriptInterface public void favoritar(String id, boolean sim) {
+            if (!id.matches("[0-9a-f]{4,32}")) return;
+            Historico.favoritar(Principal.this, id, sim);
+            Tocador.chegouMusica();
+        }
+        @JavascriptInterface public void apagar(String id) {
+            for (Historico.Musica m : Historico.lista(Principal.this)) if (m.id.equals(id)) Musica.apagar(Principal.this, m);
+            Tocador.chegouMusica();
+        }
+        @JavascriptInterface public void favorita(String emoji, String cor) { if (Papel.favorita(Principal.this, emoji, cor)) Tocador.chegouMusica(); }
         @JavascriptInterface public void leve(boolean sim) { Musica.leve(Principal.this, sim); }
         @JavascriptInterface public void copiar() {
             runOnUiThread(() -> {

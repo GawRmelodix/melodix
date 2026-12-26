@@ -3,12 +3,12 @@
  "name": "Melodix",
  "short_name": "Melodix",
  "lang": "pt-BR",
- "description": "Transforma MIDI em script .ahk e toca a prévia no piano.",
+ "description": "Transforma PDF, print ou MIDI em música para tocar no piano do jogo.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#1a1130",
- "theme_color": "#1a1130",
+ "background_color": "#0b1a33",
+ "theme_color": "#0b1a33",
  "icons": [
   {
    "src": "icone-192.png",

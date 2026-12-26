@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <queries>
+        <package android:name="br.melodix.mobile"/>
         <package android:name="com.roblox.client"/>
         <package android:name="com.roblox.client.vnggames"/>
     </queries>
@@ -39,5 +40,7 @@
         <service android:name=".Ativador" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Ativação guiada, enquanto a pessoa digita o código"/>
         </service>
+        <!-- as músicas convertidas chegam por aqui; o próprio provider confere que quem chama é o Melodix Mobile -->
+        <provider android:name=".Entrada" android:authorities="br.valkeyluz.entrada" android:exported="true"/>
     </application>
 </manifest>

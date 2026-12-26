@@ -44,10 +44,22 @@ public final class Tocador extends Service {
     private WindowManager janelas;
     private LinearLayout barra;
     private WindowManager.LayoutParams lugar;
-    private TextView botao, texto, pare, fechar;
+    private TextView botao, texto, pare, musicas, menor, fechar;
+    private Lista lista;                        // a telinha das músicas, quando aberta
+    private boolean abrindo;                    // a lista vai abrir assim que as teclas presas forem soltas
+    private boolean mini;                       // a barra está minimizada: só o piano redondo
     private Teclado teclado;
     private Plano plano;
-    private boolean tocando, preparando, voltou, chatFechado, voltando;       // voltando: o próprio app saiu do jogo e está voltando
+    private boolean movel;                      // o piano achado é o mobile, que deixa o jogo mais leve
+    private boolean menos, avisou;              // vai tocar menos notas; a pessoa já foi avisada
+    private double folego;                      // do plano que está tocando (ver Plano.folego)
+    private float nivel;                        // velocidade do jogo, acompanhada durante a música
+    private Plano outro;                        // com outra quantidade de notas, esperando a próxima batida para entrar
+    private double outroFolego;
+    private int[] alcance;                      // nota mais grave e mais aguda da música inteira
+    private float quadros;                      // por segundo, com o jogo parado; 0: não deu para medir
+    private int voltas;                         // quantas vezes saiu do jogo e voltou para endireitar a tela
+    private boolean tocando, preparando, chatFechado, voltando;       // voltando: o próprio app saiu do jogo e está voltando
     private long zero, parouEm;                 // relógio: instante em que a música está no ms 0
     private int geracao;                        // muda a cada tocar/parar: respostas atrasadas do Android são ignoradas
     private String jogo, emFoco, tamanho;
@@ -64,11 +76,19 @@ public final class Tocador extends Service {
     private List<int[]> ultimo = new ArrayList<>();         // último gesto mandado e quando
     private long mandou;
     private boolean acesas;
+    private boolean escolhendo, escolheu;       // respondendo à pergunta Mobile ou Desktop; já respondeu nesta entrada no mapa
+    private int perguntas;                      // vezes que respondeu neste Tocar
+    private long tocouEm;                       // último toque da pessoa com a música parada
     private long encostou;                      // última vez que a pessoa encostou na tela durante a música
     private final BroadcastReceiver telaApagou = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { interromper("Pausei: a tela apagou"); }
     };
 
+    /** O Melodix Mobile mandou uma música: se a lista estiver aberta, ela aparece na hora. */
+    static void chegouMusica() {
+        Tocador t = atual;
+        if (t != null) t.fio.post(() -> { if (t.lista != null) t.lista.encher(); });
+    }
     static void comecar(Context c) { c.startForegroundService(new Intent(c, Tocador.class)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -86,6 +106,7 @@ public final class Tocador extends Service {
         // faltou memória e o Android fechou o app no meio do jogo: a barra volta com a mesma música
         if (dados == null && Musica.barraEstavaAberta(this)) Musica.ler(this);
         if (dados == null || !android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY; }
+        Historico.comecar(this);
         carregar();
         if (!Ligacao.viva()) Ligacao.tentar(this, ok -> { });
         return START_STICKY;
@@ -110,7 +131,7 @@ public final class Tocador extends Service {
     private void religar(boolean toca) {
         if (barra == null || religando) return;
         religando = true;
-        texto.setText("A ligação caiu. Religando sozinho, só um instante...");
+        avisar("A ligação caiu. Religando sozinho, só um instante...");
         Ativador.religar(this, ok -> {
             religando = false;
             Musica.anotar(this, ok ? "religou sozinho" : "nao religou sozinho");
@@ -130,7 +151,9 @@ public final class Tocador extends Service {
     }
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        fecharLista();
         caber();
+        if (!voltando) { escolheu = false; if (barra != null) espiar(); }          // entrar no mapa deita a tela: o jogo vai perguntar de novo
         if (voltando || chave().equals(tamanho)) return;     // mudou só o tema, a fonte...
         teclado = null;
         interromper("Pausei: a tela mudou de posição");
@@ -154,10 +177,12 @@ public final class Tocador extends Service {
     /** As cores e a imagem escolhidas na Personalização. */
     void vestir() {
         if (barra == null) return;
-        int[] c = Papel.cores(this);
-        barra.setBackground(new Papel(Papel.imagem(this), c[0], c[1], dp(13), dp(1)));
+        int[] c = Papel.cores(this, Papel.BARRA);
+        barra.setBackground(new Papel(Papel.imagem(this, Papel.BARRA), c[0], c[1], dp(13), dp(1)));
         pintar(botao, c[2], c[3]);
         pintar(pare, c[4], c[5]);
+        musicas.setTextColor(c[5]);
+        menor.setTextColor(c[5]);
         fechar.setTextColor(c[5]);
         texto.setTextColor(c[5]);
     }
@@ -187,7 +212,10 @@ public final class Tocador extends Service {
         barra.setPadding(dp(5), dp(5), dp(5), dp(5));
         botao = item("Tocar", "Tocar ou pausar");
         pare = item("Parar", "Parar e voltar ao começo");
+        musicas = item("\u266B", "Suas músicas: trocar de música");
+        menor = item("\u2013", "Minimizar a barra");
         fechar = item("X", "Fechar a barra");
+        mini = false;
         texto = item("", null);
         vestir();
         texto.setMaxLines(5);
@@ -195,11 +223,12 @@ public final class Tocador extends Service {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
         lp.rightMargin = dp(5);
         ImageView piano = desenho();
+        piano.setContentDescription("Piano: toque para abrir a barra minimizada");
         LinearLayout.LayoutParams li = new LinearLayout.LayoutParams(dp(38), dp(38));
         li.gravity = Gravity.CENTER_VERTICAL;
         li.rightMargin = dp(6);
         barra.addView(piano, li);
-        for (View v : new View[]{botao, pare, texto, fechar}) barra.addView(v, lp);
+        for (View v : new View[]{botao, pare, texto, musicas, menor, fechar}) barra.addView(v, lp);
         LinearLayout.LayoutParams lt = new LinearLayout.LayoutParams(dp(190), -2);      // se faltar espaço, só o texto encolhe (ver caber); é ele que dá a altura da barra
         lt.gravity = Gravity.CENTER_VERTICAL;
         lt.rightMargin = dp(5);
@@ -207,19 +236,25 @@ public final class Tocador extends Service {
         botao.setMinWidth(dp(76));
         aoTocar(botao, () -> { if (tocando) pausar(); else tocar(); });
         aoTocar(pare, () -> confirmar(pare, "Toque de novo em Parar para parar", () -> { parouEm = 0; parar("Do começo"); }));
+        musicas.setTextSize(20);
+        aoTocar(musicas, this::abrirLista);
+        aoTocar(menor, () -> { minimizar(true); if (tocando) pessoaEncostou(); });
         aoTocar(fechar, () -> confirmar(fechar, "Toque de novo no X para fechar", this::sair));
         barra.setOnTouchListener((v, e) -> {        // só um toque da pessoa faz o app conferir o piano: fotografar a música toda pesaria
-            if (e.getAction() == MotionEvent.ACTION_OUTSIDE && tocando && e.getDeviceId() > 0) pessoaEncostou();      // os toques do app vêm do aparelho 0
+            if (e.getAction() == MotionEvent.ACTION_OUTSIDE && e.getDeviceId() > 0) { if (tocando) pessoaEncostou(); else espiar(); }      // os toques do app vêm do aparelho 0
             return false;
         });
         View.OnTouchListener arrastar = new View.OnTouchListener() {      // arrastar a barra pelo texto ou pelo desenho
-            float x, y;
+            float x, y, x0, y0;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN) { x = e.getRawX() - lugar.x; y = e.getRawY() - lugar.y; }
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); x = x0 - lugar.x; y = y0 - lugar.y; }
                 else if (e.getAction() == MotionEvent.ACTION_MOVE) {
                     lugar.x = Math.round(e.getRawX() - x);
                     lugar.y = Math.max(0, Math.round(e.getRawY() - y));
                     janelas.updateViewLayout(barra, lugar);
+                } else if (e.getAction() == MotionEvent.ACTION_UP && mini && Math.hypot(e.getRawX() - x0, e.getRawY() - y0) < dp(10)) {
+                    minimizar(false);
+                    if (tocando) pessoaEncostou();
                 }
                 return true;
             }
@@ -234,11 +269,25 @@ public final class Tocador extends Service {
         caber();
     }
 
+    /** Minimizada, sobra só o piano redondo: a música continua, e tocar nele abre a barra de novo. */
+    private void minimizar(boolean sim) {
+        if (barra == null || mini == sim) return;
+        mini = sim;
+        for (View v : new View[]{botao, pare, texto, musicas, menor, fechar}) v.setVisibility(sim ? View.GONE : View.VISIBLE);
+        caber();
+    }
+    /** Aviso que a pessoa precisa ler: minimizada, a barra se abre. */
+    private void avisar(String s) {
+        minimizar(false);
+        texto.setText(s);
+    }
+
     /** O Android limita a largura das janelas que se ajustam sozinhas, e o X ficava de fora: calcula aqui. */
     private void caber() {
         if (barra == null) return;
         Point p = new Point();
         janelas.getDefaultDisplay().getSize(p);
+        if (!mini) musicas.setVisibility(p.x < dp(420) ? View.GONE : View.VISIBLE);        // em pé não cabe, e o piano só aparece deitado
         LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) texto.getLayoutParams();
         l.width = dp(190);
         texto.setLayoutParams(l);
@@ -282,6 +331,39 @@ public final class Tocador extends Service {
         acao.run();
     }
 
+    // ---------- trocar de música sem sair do jogo ----------
+    private void abrirLista() {
+        if (lista != null) { if (lista.minimizada()) lista.minimizar(false); else fecharLista(); return; }
+        if (abrindo) return;
+        boolean tocava = tocando;
+        interromper("Pausei para você escolher a música");       // tocando, a lista ficaria na frente das teclas
+        abrindo = true;
+        // soltar as teclas presas é um toque nelas: com a lista já aberta, ele escolhia uma música sozinho
+        if (tocava) fio.postDelayed(() -> sanar(() -> fio.postDelayed(this::mostrarLista, 120)), 350);
+        else mostrarLista();
+    }
+    private void mostrarLista() {
+        abrindo = false;
+        if (barra == null || lista != null || tocando || preparando) return;       // apertou Tocar enquanto ela abria
+        try { lista = new Lista(this, janelas, this::trocar, () -> { fecharLista(); espiar(); }); }
+        catch (RuntimeException e) { Musica.anotar(this, "lista: " + e); }
+    }
+    private void fecharLista() {
+        if (lista == null) return;
+        lista.fechar();
+        lista = null;
+    }
+    private void trocar(Historico.Musica m) {
+        String d = Historico.dados(this, m.id);
+        if (d == null) { lista.encher(); return; }
+        fecharLista();
+        if (d.equals(dados)) { texto.setText(titulo + "\nAperte Tocar"); return; }      // a mesma: continua de onde parou
+        titulo = m.titulo;
+        dados = d;
+        Musica.guardar(this, titulo, dados);
+        carregar();
+    }
+
     private void acordada(boolean sim) {        // a tela não apaga enquanto toca
         if (barra == null) return;
         int f = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
@@ -292,13 +374,54 @@ public final class Tocador extends Service {
     void carregar() {
         parar(null);
         parouEm = 0;
-        boolean leve = Musica.leve(this);
-        try { plano = new Plano(Plano.ler(dados), leve); }
+        quadros = 0;
+        menos = avisou = false;
+        try {
+            int[][] d = Plano.ler(dados);
+            plano = new Plano(d, 0, 0);          // inteira: serve para saber quais teclas têm de estar à vista
+            alcance = plano.alcance();
+            Musica.anotar(this, "peso " + Math.round(Plano.peso(d)) + " teclas por segundo");
+        }
         catch (RuntimeException e) { Musica.anotar(this, "musica invalida: " + e); return; }
-        Musica.anotar(this, "carregou " + plano.notas.size() + " notas" + (leve ? ", modo leve" : ""));
+        Musica.anotar(this, "carregou " + plano.notas.size() + " notas");
         Musica.barraAberta(this, true);
         mostrarBarra();
-        texto.setText(titulo + "\nAbra o piano e aperte Tocar");
+        texto.setText(titulo + "\nSente no piano e aperte Tocar");
+        escolheu = false;
+        espiar();           // pode já estar sentada, com a pergunta na tela
+    }
+
+    /** Menos notas só quando os dois acontecem: o jogo está lento e a música é pesada. Quanto mais lento, menos notas. */
+    private void planejar() {
+        int[][] d = Plano.ler(dados);
+        folego = Plano.pesada(d) ? Plano.folego(Musica.velocidade(this, nivel, movel)) : 0;
+        plano = new Plano(d, folego, Musica.atraso(this, movel));
+        menos = plano.notas.size() < d.length * .97f;
+        outro = null;
+    }
+
+    private static final float TOCANDO = 30;    // com a música tocando: daí para cima, todas as notas (no A05 frio, 28 a 32 no trecho cheio soou igual ao PC)
+    /** Durante a música pesada, mede de tempos em tempos e muda aos poucos: um engasgo só não tira notas. */
+    private void acompanhar(int g) {
+        if (g != geracao || !tocando) return;
+        Ligacao.quadros(emFoco, q -> {
+            if (g != geracao || !tocando) return;
+            if (q > 0 && agora() > 1500) {
+                nivel += (Math.min(60, q * Plano.CHEIA / TOCANDO) - nivel) * .4f;
+                float vale = Musica.velocidade(this, nivel, movel);
+                double f = Plano.folego(folego == 0 ? vale + 4 : vale - 1);            // tocando tudo, só tira notas abaixo de uns 27 quadros; volta a todas com 31
+                if ((f == 0) != (folego == 0) || Math.abs(f - folego) > 8) mudar(g, f);
+            }
+            fio.postDelayed(() -> acompanhar(g), 14000);       // medir também pesa no jogo (uns 15% por um instante, no A05): poucas vezes
+        });
+    }
+    private void mudar(int g, double f) {
+        final String musica = dados;
+        final int atraso = Musica.atraso(this, movel);
+        new Thread(() -> {
+            final Plano p = new Plano(Plano.ler(musica), f, atraso);
+            fio.post(() -> { if (g == geracao && tocando) { outro = p; outroFolego = f; } });
+        }).start();
     }
 
     private void sair() {
@@ -309,23 +432,71 @@ public final class Tocador extends Service {
     }
 
     private void tirarJanelas() {
+        fecharLista();
         if (barra != null) { janelas.removeView(barra); barra = null; }
     }
 
+    // ---------- a pessoa sentou: Mobile ou Desktop? ----------
+    // sempre o mobile, que deixa o jogo mais leve em qualquer celular; se a pessoa já estiver no pc, a música toca nele do mesmo jeito
+    /** Sentar no piano é um toque: logo depois de cada um, fica olhando se o jogo perguntou. */
+    private void espiar() {
+        final long toque = tocouEm = SystemClock.uptimeMillis();
+        fio.postDelayed(() -> { if (toque == tocouEm && podeEspiar()) Ligacao.pergunta(8000, r -> { if (r != null && toque == tocouEm && podeEspiar()) escolher(r, 0); }); }, 300);
+    }
+    private boolean podeEspiar() {
+        return barra != null && lista == null && !tocando && !preparando && !escolhendo && !escolheu && !voltando && Ligacao.viva() && emFoco != null && emFoco.startsWith("com.roblox")
+                && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /** Responde e olha de novo, para ter certeza de que o jogo ouviu: com ele travando, às vezes só um dos dois toques vale. */
+    private void escolher(float[] r, int vez) {
+        escolhendo = true;
+        responder(r, vez);
+        fio.postDelayed(() -> Ligacao.pergunta(0, sobrou -> {
+            if (sobrou != null) { insistir(sobrou, vez); return; }
+            fio.postDelayed(() -> Ligacao.pergunta(0, voltou -> {       // sumiu mesmo? uma foto só pode pegar o quadro mudando de cor
+                if (voltou != null) { insistir(voltou, vez); return; }
+                escolhendo = false;
+                if (barra == null || !Ligacao.viva()) return;
+                escolheu = true;
+                Musica.anotar(this, "escolheu o piano mobile, vez " + (vez + 1));
+                avisar("Escolhi o piano Mobile para você. Aperte Tocar.");
+            }), 350);
+        }), r[3] > 0 || vez == 0 ? 900 : 1900);
+    }
+
+    private void insistir(float[] r, int vez) {
+        if (vez < 5 && barra != null) { escolher(r, vez + 1); return; }
+        escolhendo = false;
+        if (barra != null) avisar("O jogo não respondeu. Toque duas vezes em Mobile.");
+    }
+
+    /** O jogo pede dois toques no mesmo quadro; se o primeiro já valeu, só falta um. */
+    private void responder(float[] r, int vez) {
+        float x = r[0], y = r[2];
+        int entre = vez == 0 ? 300 : 1000;          // celular travando pode juntar dois toques colados num só
+        List<float[]> d = new ArrayList<>();
+        d.add(new float[]{x, y, x, y, 0, 70});
+        if (r[3] == 0) d.add(new float[]{x, y, x, y, entre, entre + 70});
+        Ligacao.gesto(d, ok -> { });
+    }
     // ---------- achar o piano ----------
     private void tocar() {
         if (plano == null || preparando || religando) return;
+        fecharLista();          // não pode sair na foto do piano nem engolir as notas
+        if (escolhendo) { texto.setText("Escolhendo o piano..."); fio.postDelayed(this::tocar, 500); return; }
         if (!Ligacao.viva()) {
             texto.setText("Conectando...");
             Ligacao.tentar(this, ok -> { if (ok) fio.postDelayed(this::tocar, 400); else religar(true); });
             return;
         }
         preparando = true;
-        tentativas = ajustes = aberturas = arrastes = tons = 0;
+        tentativas = ajustes = aberturas = arrastes = tons = perguntas = 0;
         vigia = null;
         acesas = false;
         desvio = new float[2];
-        voltou = chatFechado = voltando = refez = conferiu = false;
+        voltas = 0;
+        chatFechado = voltando = refez = conferiu = false;
         esperas = 0;
         escondidas = 0;
         final int g = ++geracao;
@@ -349,7 +520,33 @@ public final class Tocador extends Service {
         if (t == null && ++tentativas < (acesas ? 8 : 5)) { fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 400); return; }
         Musica.anotar(this, (t != null ? "achou o piano" : "nao achou o piano") + ", tentativa " + (tentativas + 1) + ", " + detalhe);
         teclado = t;
-        pronto(g);
+        if (t == null || escondidas > MUITAS || barra == null) { pronto(g); return; }
+        if (parouEm > 0 && quadros > 0) { planejar(); pronto(g); return; }      // continuando a mesma música: nada muda no meio
+        barra.setVisibility(View.VISIBLE);
+        texto.setText("Medindo a velocidade do jogo...");
+        final boolean[] mediu = {false};
+        java.util.function.Consumer<Float> fim = q -> {
+            if (mediu[0] || g != geracao) return;
+            mediu[0] = true;
+            quadros = nivel = q;
+            planejar();
+            Musica.anotar(this, Math.round(q) + " quadros por segundo, " + Math.round(Musica.calor(this)) + " graus, " + (movel ? "piano mobile, " : "piano pc, ") + plano.notas.size() + " notas");
+            pronto(g);
+        };
+        final float[] melhor = {0};
+        fio.postDelayed(() -> fim.accept(melhor[0]), 7000);        // celular travado não pode impedir a música
+        medir(g, 1, melhor, fim);
+    }
+
+    /** Um engasgo de um segundo não pode tirar notas da música: só é lento se for lento em três medidas. */
+    private void medir(int g, int vez, float[] melhor, java.util.function.Consumer<Float> fim) {
+        Ligacao.quadros(emFoco, q -> {
+            if (g != geracao) return;
+            melhor[0] = Math.max(melhor[0], q);
+            Musica.anotar(this, "medida " + vez + ": " + Math.round(q));
+            if (melhor[0] >= Plano.CHEIA || vez >= 3) fim.accept(melhor[0]);
+            else medir(g, vez + 1, melhor, fim);
+        });
     }
 
     private void fotografar(int g) {
@@ -367,14 +564,15 @@ public final class Tocador extends Service {
                     Movel.Passo passo = null;
                     String como = "sem imagem";
                     boolean fora = false, verdes = false, neve = false;
-                    float[] chat = null;
+                    float[] chat = null, pergunta = null;
                     if (b != null) try {
                         como = b.w + "x" + b.h;
                         int[] px = b.px;
+                        pergunta = Pergunta.achar(px, b.w, b.h);
                         neve = Movel.veu(px, b.w, b.h);
                         verdes = Teclado.acesas(px);
                         fora = Movel.deslocado(px, b.w, b.h);
-                        int[] a = plano.alcance();
+                        int[] a = alcance;
                         passo = Movel.proximo(px, b.w, b.h, a[0], a[1], aberturas > 1, arrastes, desvio, tons);
                         // o mobile vem antes: atrás dele aparece o piano 3D do cenário, que parece o teclado de PC
                         String qual = " mobile, ";
@@ -388,9 +586,17 @@ public final class Tocador extends Service {
                     final String detalhe = como;
                     final Movel.Passo falta = passo;
                     final boolean cortado = fora, verde = verdes, nevando = neve;
-                    final float[] icone = chat;
+                    final float[] icone = chat, opcoes = pergunta;
+                    final boolean noMovel = como.contains(" mobile, ");
                     fio.post(() -> {
                         if (g != geracao) return;
+                        if (opcoes != null && ++perguntas <= 4) {
+                            Musica.anotar(this, "respondeu a pergunta: mobile");
+                            escolheu = true;
+                            responder(opcoes, perguntas - 1);
+                            fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 1900);
+                            return;
+                        }
                         if (nevando && ++esperas <= 40) {       // dura uns segundos: mexer agora seria mexer às cegas
                             if (barra == null) return;
                             barra.setVisibility(View.VISIBLE);
@@ -398,13 +604,14 @@ public final class Tocador extends Service {
                             fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 900);
                             return;
                         }
+                        if (falta != null && movel != noMovel) { movel = noMovel; quadros = 0; }
                         acesas = verde;
                         if (falta != null && falta.abriu && aberturas > 0 && !conferiu) {       // o véu pode estar começando ou acabando
                             conferiu = true;
                             fio.postDelayed(() -> { if (g == geracao) procurar(g); }, 1500);
                             return;
                         }
-                        if (cortado && !voltou) { voltarAoJogo(g); return; }
+                        if (cortado && voltas == 0) { voltarAoJogo(g); return; }
                         if (icone != null) { chatFechado = true; ajeitar(g, new float[][]{{icone[0], icone[1], icone[0], icone[1], 60}}, 0); return; }
                         if (falta == null || falta.toques == null || ++ajustes > 12) { vigia = falta == null ? null : falta.vigia; escondidas = falta == null ? 0 : falta.faltam;
                             if (escondidas > MUITAS && !refez) {        // um toque do ajuste pode ter se perdido: recomeça do zero uma vez
@@ -413,6 +620,12 @@ public final class Tocador extends Service {
                                 ajustes = aberturas = arrastes = tons = 0;
                                 desvio = new float[2];
                                 procurar(g);
+                                return;
+                            }
+                            if (cortado && achado == null && voltas < 2) {       // a primeira volta às vezes não endireita
+                                ajustes = aberturas = arrastes = tons = 0;
+                                desvio = new float[2];
+                                voltarAoJogo(g);
                                 return;
                             }
                             achou(g, achado, detalhe);
@@ -427,9 +640,9 @@ public final class Tocador extends Service {
         });
     }
 
-    /** O jogo ficou metade fora da tela (Samsung): sair para a tela inicial e voltar põe tudo no lugar. Só uma vez por Tocar. */
+    /** O jogo ficou metade fora da tela (Samsung): sair para a tela inicial e voltar põe tudo no lugar. No máximo duas vezes por Tocar. */
     private void voltarAoJogo(int g) {
-        voltou = true;
+        voltas++;
         Musica.anotar(this, "jogo fora da tela: saiu e voltou");
         final String app = emFoco;
         Intent i = app == null ? null : getPackageManager().getLaunchIntentForPackage(app);
@@ -487,25 +700,29 @@ public final class Tocador extends Service {
         barra.setVisibility(View.VISIBLE);
         caber();
         if (teclado == null) {
-            texto.setText(!Ligacao.viva() ? Bloqueador.caiu(this, "A ligação caiu. Aperte Tocar de novo.") : "Não achei o piano. Sente nele, feche o que estiver na frente das teclas e aperte Tocar.");
+            avisar(!Ligacao.viva() ? Bloqueador.caiu(this, "A ligação caiu. Aperte Tocar de novo.") : "Não achei o piano. Sente nele, feche o que estiver na frente das teclas e aperte Tocar.");
             return;
         }
         if (escondidas > MUITAS) {           // poucas quase não se notam; muitas estragam a música inteira
             Musica.anotar(this, "nao tocou: " + escondidas + " teclas escondidas");
-            texto.setText(escondidas + " teclas da música estão escondidas. Feche o chat e o que estiver na frente do piano, levante, sente de novo e aperte Tocar.");
+            avisar(escondidas + " teclas da música estão escondidas. Feche o chat e o que estiver na frente do piano, levante, sente de novo e aperte Tocar.");
             return;
         }
         jogo = emFoco;
         tamanho = chave();
         tocando = true;
         botao.setText("Pausar");
-        texto.setText("Piano encontrado");
+        boolean aviso = menos && !avisou;
+        if (aviso) avisar((Musica.pediuLeve(this) ? "Modo leve" : Plano.folego(nivel) == 0 ? "Celular quente" : "Jogo lento") + ": vou tocar menos notas nas partes cheias.");
+        else texto.setText("Piano encontrado");
+        avisou |= aviso;
         cancelados = 0;
         acordada(true);
         plano.irPara(parouEm);
-        zero = SystemClock.uptimeMillis() + 900 - parouEm;
+        zero = SystemClock.uptimeMillis() + (aviso ? 3500 : 900) - parouEm;
         fio.postDelayed(() -> sanar(() -> seguir(g)), 300);
         relogio(g);
+        if (Plano.pesada(Plano.ler(dados))) fio.postDelayed(() -> acompanhar(g), 6000);
     }
 
     private static final int MUITAS = 4;
@@ -530,6 +747,12 @@ public final class Tocador extends Service {
     private void seguir(int g) {
         if (g != geracao || !tocando) return;
         if (plano.acabou()) { parouEm = 0; parar("Fim da música"); return; }
+        if (outro != null && outro.assumir(plano)) {
+            plano = outro;
+            folego = outroFolego;
+            outro = null;
+            Musica.anotar(this, "em " + agora() / 1000 + " s mudou para " + plano.notas.size() + " notas, velocidade " + Math.round(nivel) + ", " + Math.round(Musica.calor(this)) + " graus");
+        }
         long t = agora(), tarde = t - plano.proxima();
         if (tarde > 350) { zero += tarde; t = plano.proxima(); }    // o celular engasgou: continua daqui em vez de despejar as notas juntas
         if (plano.proxima() - t > 60) { fio.postDelayed(() -> seguir(g), Math.min(200, plano.proxima() - t - 40)); return; }
@@ -655,9 +878,10 @@ public final class Tocador extends Service {
         if (barra != null) {
             barra.setVisibility(View.VISIBLE);
             botao.setText("Tocar");
-            if (aviso != null) texto.setText(aviso);
+            if (aviso != null) avisar(aviso);
         }
     }
 
     private void soltar() { Ligacao.soltar(); }
 }
+

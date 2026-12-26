@@ -1,10 +1,10 @@
 /* camadas, de trás para a frente: cor do fundo, papel de parede, painéis, efeito, textos e botões */
 body,gradio-app,.gradio-container{background:none!important}
-#m-papel,#m-efeito{position:fixed;inset:0;pointer-events:none}
+#m-papel,#m-efeito{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none}
 #m-papel{z-index:-5;background:var(--img-fundo,none) var(--pos-fundo,50% 50%)/var(--tam-fundo,cover) var(--rep-fundo,no-repeat);opacity:var(--op-fundo,0)}
 #m-efeito{z-index:-1;width:100%;height:100%}
 .painel{position:relative;background:none!important;border:2px solid var(--borda,var(--linha))!important}
-.painel::before,.painel::after{content:"";position:absolute;inset:0;border-radius:12px;pointer-events:none}
+.painel::before,.painel::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:12px;pointer-events:none}
 .painel::before{z-index:-3;background:var(--base,var(--painel))}
 .painel::after{z-index:-2;background-image:var(--img,none);background-position:var(--pos,50% 50%);background-size:var(--tam,cover);background-repeat:var(--rep,no-repeat);background-attachment:var(--preso,scroll);opacity:var(--op,0)}
 #partitura{--borda:var(--b-partitura)}#resultado-painel{--borda:var(--b-resultado)}#tela-piano{--borda:var(--b-piano)}
@@ -24,13 +24,13 @@ body,gradio-app,.gradio-container{background:none!important}
 
 /* a entrada dos arquivos tem imagem própria; o texto ganha um apoio para continuar legível */
 #entrada{position:relative;isolation:isolate;overflow:hidden;background:var(--painel)!important;border:2px solid var(--b-entrada,var(--linha))!important}
-#entrada::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--img-entrada,none) var(--pos-entrada,50% 50%)/var(--tam-entrada,cover) var(--rep-entrada,no-repeat);opacity:var(--op-entrada,0)}
+#entrada::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;pointer-events:none;background:var(--img-entrada,none) var(--pos-entrada,50% 50%)/var(--tam-entrada,cover) var(--rep-entrada,no-repeat);opacity:var(--op-entrada,0)}
 #entrada [data-testid=upload-text]{width:auto;height:auto;min-height:0;margin:auto;padding:8px 18px;border-radius:14px;background:var(--vidro-forte);color:var(--texto);line-height:1.35}
 #entrada .file-preview-holder{background:none}#entrada table{background:var(--vidro-forte);color:var(--texto)}
 #entrada>label,#entrada [data-testid=block-label]{background:var(--vidro-forte)!important;z-index:2}
 
 /* painel da personalização */
-#m-aba{position:fixed;inset:0 0 0 auto;width:372px;max-width:100vw;z-index:900;display:none;flex-direction:column;background:var(--painel);border-left:2px solid var(--linha);color:var(--texto);font:14px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:-12px 0 32px rgba(0,0,0,.35)}
+#m-aba{position:fixed;top:0;right:0;bottom:0;left:auto;width:372px;max-width:100vw;z-index:900;display:none;flex-direction:column;background:var(--painel);border-left:2px solid var(--linha);color:var(--texto);font:14px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:-12px 0 32px rgba(0,0,0,.35)}
 body.personalizando #m-aba{display:flex}
 @media(min-width:760px){body.personalizando gradio-app{display:block!important;width:auto!important;margin-right:372px!important}}
 #m-aba *{box-sizing:border-box}
@@ -64,6 +64,9 @@ body.personalizando #m-aba{display:flex}
 .m-efeitos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #m-aba .m-efeitos button{padding:0 0 5px;overflow:hidden;font-size:12px;line-height:1.2}
 .m-efeitos canvas,.m-efeitos i{display:grid;place-content:center;width:100%;height:56px;margin-bottom:5px;background:#0b1526;color:#9fb4d0;font-style:normal;font-size:20px}
+.m-bordas{display:grid;grid-template-columns:repeat(9,1fr);gap:7px}#m-aba .m-bordas button{min-height:34px;padding:0;border:2px solid var(--linha)}#m-aba .m-bordas button[aria-pressed=true]{border-color:var(--texto);box-shadow:0 0 0 2px var(--azul)}
+.m-favoritas{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}#m-aba .m-favoritas button{padding:4px 0;font-size:22px}
+#m-fav-exemplo{display:flex;align-items:center;gap:12px;margin:10px 0;padding:8px 12px;border:2px solid;border-radius:9px;background:var(--botao2);color:var(--texto);font-size:14px}#m-fav-exemplo span{font-size:20px}
 #m-aba button[aria-pressed=true]{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
 #m-erro{padding:10px 12px;border-radius:10px;background:#4a1d3f;color:#ffd9e6;margin:10px 0}
 #m-aba [hidden]{display:none!important}
@@ -74,8 +77,29 @@ body.personalizando #m-aba{display:flex}
 #piano-caixa{background:var(--vidro-forte)!important}#piano-visor{color:var(--sobre-azul)!important;box-shadow:none!important}#piano-visor div{color:var(--sobre-azul)!important}
 #piano-rolo{border-top-color:var(--botao)!important}#piano .c{color:var(--botao)!important}#piano .b.on{color:var(--sobre-azul)!important}#piano .p.on{background:var(--botao)!important;color:var(--texto-botao)!important}
 
+/* histórico e test drive */
+body:not(.ver-historico) #tela-historico,body.ver-historico #tela-principal,body.ver-piano #tela-historico{display:none!important}
+#hist-lista{display:grid;gap:8px;margin-top:14px}
+#hist-lista .hist{display:flex;border:2px solid transparent;border-radius:10px;background:var(--botao2);overflow:hidden}
+#hist-lista .hist button{border:0;background:none;color:var(--texto);font:inherit;cursor:pointer;min-height:58px}
+#hist-lista .hist .cor{flex:0 0 54px;font-size:21px}#hist-lista .hist .abre{flex:1;min-width:0;padding:8px 12px 8px 0;text-align:left;overflow-wrap:anywhere}
+.m-teste{background:#14804a!important;border-color:#4fe09a!important}
+.m-drive{margin-top:14px;padding:16px 18px;border:2px solid #4fe09a;border-radius:14px;background:var(--botao2)}#m-bv .m-drive ol{margin:14px 0 0}
+.m-testes{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+#m-bv .m-testes button{min-height:50px;padding:8px 14px;border:0;border-radius:10px;background:var(--botao);color:var(--texto-botao);font:650 16px "Segoe UI",system-ui,sans-serif;cursor:pointer}#m-bv .m-testes button::before{content:"♪  "}
+#hist-lista .hist[hidden],#hist-busca[hidden],#hist-nada[hidden]{display:none!important}
+#hist-lista .hist .lixo{flex:0 0 54px;display:flex;align-items:center;justify-content:center;opacity:.75}#hist-lista .hist .lixo:hover{opacity:1}
+#hist-lista .hist .lixo.certeza{flex-basis:88px;opacity:1;background:#b3263a;color:#fff;font-weight:650;font-size:14px}
+#hist-busca{box-sizing:border-box;width:100%;min-height:46px;margin-top:14px;padding:8px 14px;border:1px solid var(--linha);border-radius:10px;background:var(--vidro);color:var(--texto);font:inherit}#hist-busca::placeholder{color:var(--suave)}
+#hist-lista .hist b{display:block}#hist-lista .hist small{color:var(--suave);font-size:13px}#hist-lista .hist button:focus-visible{outline-offset:-3px}
+/* o que vale conferir depois de converter: é dica, não erro */
+.dicas{margin:12px 0 0;border:1px solid var(--linha);border-radius:10px;background:var(--vidro);color:var(--texto);font-size:14px;overflow-wrap:anywhere}
+.dicas summary{padding:10px 14px;cursor:pointer;font-weight:600;color:var(--texto)}.dicas summary span{color:var(--suave);font-weight:400}
+.dicas ul{margin:0;padding:0 14px 10px 32px;list-style:disc;color:var(--suave)}.dicas li{margin:0 0 6px}
+@media(max-width:640px){#topo #abas.quatro{gap:3px}#topo #abas.quatro button{flex:1 1 auto;padding:10px 3px;font-size:13px}}
+
 /* boas-vindas */
-#m-bv{position:fixed;inset:0;z-index:1000;display:none;place-items:center;padding:16px;color:var(--texto);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+#m-bv{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:none;place-items:center;padding:16px;color:var(--texto);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
 body.boas-vindas #m-bv{display:grid}
 body.boas-vindas gradio-app,body.boas-vindas #topo,body.boas-vindas main{visibility:hidden}
 #m-bv *{box-sizing:border-box}

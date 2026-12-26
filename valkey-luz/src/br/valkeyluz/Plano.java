@@ -17,10 +17,13 @@ final class Plano {
     private static final int FOLGA = 25, MINIMO = 30, REPETIR = 25, SOLTA = 75, MAIS_LONGO = 8000, ACORDE_LEVE = 6;
     private static final int MESMO_ACORDE = 17; // o conversor deixa 16 ms entre as pretas e as brancas de um acorde, e pelo menos 18 entre acordes
 
+    private static final int ESFRIA_BATIDAS = 35, ESFRIA_MS = 8300;
+
     static final class Nota {
         final int altura;
         long ini, fim;
-        Nota(int altura, long ini, long fim) { this.altura = altura; this.ini = ini; this.fim = fim; }
+        final int marca;                        // início na música original: o mesmo em qualquer quantidade de notas
+        Nota(int altura, long ini, long fim, int marca) { this.altura = altura; this.ini = ini; this.fim = fim; this.marca = marca; }
     }
 
     final List<Nota> notas = new ArrayList<>();
@@ -29,11 +32,10 @@ final class Plano {
     private double demora = 10;                 // quanto este celular leva para trocar de gesto, em ms
 
     /** `dados` = [altura, início, fim] em ordem de início, como o Melodix calcula a partir do .ahk. */
-    Plano(int[][] dados) { this(dados, false); }
-
-    /** `leve`: em celular fraco, acordes enormes ficam com as notas das pontas, que são as que mais se ouvem. */
-    Plano(int[][] dados, boolean leve) {
-        if (leve) dados = aliviar(dados);
+    /** `folego`: ms que o jogo precisa por nota nos trechos cheios (ver aliviar), 0 toca todas; `atraso`: quanto este celular demora a mais para soar uma tecla fria (ver adiantar). */
+    Plano(int[][] dados, double folego, int atraso) {
+        if (folego > 0) dados = aliviar(dados, folego);
+        if (atraso > 0) dados = adiantar(dados, atraso);
         ArrayDeque<Nota> ativas = new ArrayDeque<>();
         Nota[] tecla = new Nota[128];
         long ultimo = 0;
@@ -56,7 +58,7 @@ final class Plano {
                 ini = Math.max(ini, velha.ini + MINIMO);
                 velha.fim = Math.min(velha.fim, ini);
             }
-            Nota n = new Nota(a, ini, Math.max(d[2], ini + MINIMO));
+            Nota n = new Nota(a, ini, Math.max(d[2], ini + MINIMO), d.length > 3 ? d[3] : d[1]);
             ultimo = ini;
             tecla[a] = n;
             ativas.add(n);
@@ -65,17 +67,79 @@ final class Plano {
         dividir();
     }
 
-    private static int[][] aliviar(int[][] d) {
+    private static final int JANELA = 3000, PESADA = 12;
+    /** Teclas por segundo no trecho de 3 segundos mais cheio. */
+    static float peso(int[][] d) {
+        int maior = 0;
+        for (int i = 0, j = 0; i < d.length; i++) {
+            while (d[i][1] - d[j][1] >= JANELA) j++;
+            maior = Math.max(maior, i - j + 1);
+        }
+        return maior * 1000f / JANELA;
+    }
+    /** Só vale a pena tirar notas de música pesada: até umas 13 teclas por segundo o jogo quase não perde velocidade, nem no A05. */
+    static boolean pesada(int[][] d) { return peso(d) > PESADA; }
+
+    static final float CHEIA = 35;              // quadros por segundo, com o jogo parado: daí para cima toca todas as notas
+    /** Quanto mais lento o jogo, mais fôlego cada nota pede. No A05, 28 quadros aguentavam uma nota a cada 70 ms. */
+    static double folego(float quadros) {
+        if (quadros >= CHEIA) return 0;
+        return quadros >= 28 ? 70 - (quadros - 28) * 30 / (CHEIA - 28) : 1960 / Math.max(1, quadros);
+    }
+
+    /**
+     * Cada tecla nova deixa o jogo mais lento em celular fraco, e aí o ritmo quebra. O celular ganha fôlego para uma nota a
+     * cada `ms` e guarda até ACORDE_LEVE; cada acorde gasta o que tem. Fica primeiro a mais aguda (a melodia), depois as
+     * outras de baixo para cima, para a mão esquerda não perder força. Trecho calmo toca inteiro, e nenhuma batida some.
+     */
+    private static int[][] aliviar(int[][] d, double ms) {
         List<int[]> r = new ArrayList<>();
+        double folego = ACORDE_LEVE;
         for (int i = 0, j; i < d.length; i = j) {
             for (j = i + 1; j < d.length && d[j][1] - d[j - 1][1] <= MESMO_ACORDE; ) j++;
+            if (i > 0) folego = Math.min(ACORDE_LEVE, folego + (d[i][1] - d[i - 1][1]) / ms);
             int[][] acorde = Arrays.copyOfRange(d, i, j);
             Arrays.sort(acorde, (a, b) -> Integer.compare(a[0], b[0]));
-            for (int k = 0; k < acorde.length; k++)
-                if (k < ACORDE_LEVE / 2 || k >= acorde.length - (ACORDE_LEVE - ACORDE_LEVE / 2)) r.add(acorde[k]);
+            int cabe = Math.min(acorde.length, Math.max(1, (int) (folego + .01)));
+            r.add(acorde[acorde.length - 1]);
+            for (int k = 0; k < cabe - 1; k++) r.add(acorde[k]);
+            folego = Math.max(0, folego - cabe);
         }
         r.sort((a, b) -> Integer.compare(a[1], b[1]));
         return r.toArray(new int[0][]);
+    }
+
+    /**
+     * O jogo no celular esquece o som das teclas que não usa há um tempo, e a próxima batida delas sai atrasada: os acordes
+     * se quebravam. Medido no A05 (uns 140 ms) e no POCO (uns 45 ms); no PC não acontece. As teclas dividem o som de duas em
+     * duas. Aqui essas batidas saem antes, para soarem na hora. A música toda anda `sobra` para a primeira não cair antes do zero.
+     */
+    private static int[][] adiantar(int[][] d, int atraso) {
+        int[] batida = new int[64], quando = new int[64];
+        Arrays.fill(batida, -1);
+        int sobra = atraso * 3 / 2;
+        int[][] r = new int[d.length][];
+        boolean[] frias = new boolean[d.length];
+        for (int i = 0; i < d.length; i++) {
+            int a = d[i][0], ini = d[i][1];
+            while (a < Teclado.DE) a += 12;
+            while (a > Teclado.ATE) a -= 12;
+            int p = a / 2;
+            frias[i] = batida[p] < 0 || i - batida[p] > ESFRIA_BATIDAS || ini - quando[p] > ESFRIA_MS;
+            batida[p] = i;
+            quando[p] = ini;
+            r[i] = new int[]{a, ini + sobra, Math.max(d[i][2], ini + MINIMO) + sobra, ini};
+        }
+        for (int i = 0; i < d.length; i++) if (frias[i]) {      // várias frias juntas: o celular demora mais
+            int juntas = 0;
+            for (int j = i - 1; j >= 0 && d[i][1] - d[j][1] <= 60; j--) if (frias[j]) juntas++;
+            for (int j = i + 1; j < d.length && d[j][1] - d[i][1] <= 60; j++) if (frias[j]) juntas++;
+            int antes = Math.min(sobra, atraso + juntas * atraso * 18 / 100);
+            r[i][1] -= antes;
+            r[i][2] -= antes;
+        }
+        Arrays.sort(r, (x, y) -> Integer.compare(x[1], y[1]));
+        return r;
     }
 
     /** Celular lento demora mais entre um gesto e outro: solta um pouco antes para a próxima nota não atrasar. */
@@ -122,6 +186,23 @@ final class Plano {
     void irPara(long t) {
         prox = 0;
         while (prox < notas.size() && notas.get(prox).ini < t) prox++;
+    }
+
+    /**
+     * Continua no lugar de `velho`, com outra quantidade de notas, sem repetir nem pular nenhuma. Só dá entre duas batidas: tudo
+     * que já tocou tem de vir antes, na música original, de tudo que falta. False: tente no próximo gesto.
+     */
+    boolean assumir(Plano velho) {
+        if (velho.acabou()) return false;
+        int corta = Integer.MAX_VALUE, k = 0;
+        for (int i = velho.prox; i < velho.notas.size(); i++) corta = Math.min(corta, velho.notas.get(i).marca);
+        for (int i = 0; i < velho.prox; i++) if (velho.notas.get(i).marca >= corta) return false;
+        while (k < notas.size() && notas.get(k).marca < corta) k++;
+        for (int i = k; i < notas.size(); i++) if (notas.get(i).marca < corta) return false;
+        if (k == notas.size()) return false;
+        prox = k;
+        demora = velho.demora;
+        return true;
     }
 
     /** O próximo gesto: toques {altura, início, fim} em ms a partir de `agora`, em ordem de início. */

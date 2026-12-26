@@ -7,6 +7,7 @@ logs/
 *.zip
 *.ahk
 !scripts/base_legato.ahk
+!testes/*.ahk
 valkey-luz/chave/
 valkey-luz/build/
 melodix-mobile/chave/

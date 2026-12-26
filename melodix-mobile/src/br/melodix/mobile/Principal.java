@@ -41,6 +41,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,6 +49,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.zip.GZIPOutputStream;
 
 /** O Melodix no celular: lê PDF, print ou MIDI, gera o .mid para o valkey-luz (ou .ahk para o PC) e toca a prévia. Tudo dentro do aparelho: não usa a internet, e a única permissão que pergunta é a de avisar quando a música fica pronta. */
 public final class Principal extends Activity {
@@ -260,6 +263,25 @@ public final class Principal extends Activity {
         }
         @JavascriptInterface public void valkey(String nome, String b64) {
             runOnUiThread(() -> enviar(nome, b64, VALKEY));
+        }
+        /** Deixa a música no histórico do valkey-luz sem abrir nada. Sem ele instalado, ou com um antigo, só não guarda. */
+        @JavascriptInterface public void historico(String id, String titulo, String notas) {
+            try { contas.execute(() -> {
+                boolean foi = false;
+                try {
+                    ByteArrayOutputStream s = new ByteArrayOutputStream();
+                    try (GZIPOutputStream z = new GZIPOutputStream(s)) { z.write(notas.getBytes(StandardCharsets.UTF_8)); }
+                    Bundle b = new Bundle();
+                    b.putString("titulo", titulo);
+                    b.putByteArray("notas", s.toByteArray());
+                    if (s.size() < 700_000) {               // o Android recusa recados perto de 1 MB
+                        Bundle r = getContentResolver().call(Uri.parse("content://br.valkeyluz.entrada"), "guardar", id, b);
+                        foi = r != null && r.getBoolean("ok");
+                    }
+                } catch (IOException | RuntimeException semValkey) { }
+                final boolean ok = foi;
+                runOnUiThread(() -> { if (carregou && !isDestroyed()) tela.evaluateJavascript("window.melodixGuardou&&melodixGuardou(" + JSONObject.quote(id) + "," + ok + ")", null); });
+            }); } catch (RejectedExecutionException fechando) { }
         }
         @JavascriptInterface public boolean temValkey() { return getPackageManager().getLaunchIntentForPackage(VALKEY) != null; }
         @JavascriptInterface public void lendo(boolean sim) {

@@ -1,5 +1,6 @@
 /* Aba Personalização: cores, imagens e efeito, aplicados na hora e guardados sozinhos. */
 (() => {
+const PC = !window.melodixGuarda;
 const AREAS = { fundo: 'Fundo do app', entrada: 'Entrada dos arquivos', partitura: 'Painel Partitura', resultado: 'Painel Resultado', piano: 'Ver no piano', ...window.melodixNomes };
 const Toque = matchMedia('(pointer:coarse)').matches ? 'Toque' : 'Clique', copia = o => JSON.parse(JSON.stringify(o));
 const CORES = { fundo: 'Fundo', painel: 'Painéis', linha: 'Contorno', botao: 'Botões', azul: 'Detalhes', texto: 'Texto' };
@@ -27,11 +28,15 @@ const DATAS = {
   Natal: ['#0f2a20', '#173c2e', '#d0a545', '#c8303c', '#ffd98a', '#fffaf0', 'neve'],
   'Dia das Crianças': ['#122a52', '#1d3f75', '#ffcf4a', '#e0483e', '#7fe0ff', '#f8fcff', 'baloes'],
 };
+// as favoritas da lista de músicas no jogo: cada emoji já traz a cor da borda
+const FAVORITAS = { '❤️': '#ff4d5e', '🧡': '#ff9a3d', '💛': '#ffd84f', '💚': '#4fd06a', '💙': '#4aa8ff', '💜': '#b57bff', '🖤': '#6b7280', '🤍': '#ffffff', '💖': '#ff5fb0', '⭐': '#ffc93c', '🌟': '#ffe066', '✨': '#ffeb99', '🔥': '#ff6a2b', '⚡': '#ffe21f', '☀️': '#ffb52e', '🌙': '#ffe9a8', '❄️': '#9fdcff', '💧': '#4fb4ff', '🌊': '#2f8fe0', '🍀': '#3fbf5f', '🌸': '#ff9ccb', '🌹': '#e02b45', '🌻': '#ffb81f', '🦋': '#3f9dff', '🍓': '#ff3f55', '🎄': '#2fa85a', '🎀': '#ff6fa8', '👑': '#f5c02e', '💎': '#6fd8ff', '🎵': '#8fa8ff' };
+const BORDAS = ['#ff4d5e', '#ff7a45', '#ffa53d', '#ffd84f', '#c6f04a', '#4fd06a', '#2fd6b0', '#4fe3ff', '#4aa8ff', '#5b6cff', '#b57bff', '#ff5fd0', '#ff9ccb', '#c98a5a', '#ffffff', '#9aa6b8', '#5a6372', '#000000'];
 const vazia = forca => ({ img: null, v: 0, forca, x: 50, y: 50, modo: 'cover', borda: null, claro: 128, escuro: 128 });
 const BASE = {
   cores: Object.fromEntries(Object.keys(CORES).map((k, i) => [k, ESTILOS.Oceano[i]])),
   areas: Object.fromEntries(Object.keys(AREAS).map(k => [k, vazia({ fundo: 45, entrada: 90, piano: 70 }[k] || 85)])),
   efeito: { id: 'bolhas', cor: null, quanto: 100, vel: 100, forca: 80 },
+  ...((AREAS.historico || PC) && { favorita: { emoji: '❤️', borda: null } }),
   visto: false,                                   // já dispensou as boas-vindas
 };
 
@@ -82,6 +87,7 @@ function arrumar(d) {                              // um arquivo antigo ou estra
   if (e.id === null || window.melodixEfeitos.lista[e.id]) m.id = e.id;
   if (corOk(e.cor)) m.cor = e.cor;
   m.quanto = num(e.quanto, 30, 200, 100); m.vel = num(e.vel, 20, 250, 100); m.forca = num(e.forca, 10, 100, 80); n.visto = d.visto === true;
+  if (n.favorita && d.favorita) { if (FAVORITAS[d.favorita.emoji]) n.favorita.emoji = d.favorita.emoji; if (corOk(d.favorita.borda)) n.favorita.borda = d.favorita.borda; }
   return n;
 }
 
@@ -108,18 +114,19 @@ function aplicar() {
   s('op-fundo', f.img ? (f.forca / 100 * limite(f, funda(c.fundo, fora), fora)).toFixed(3) : 0);
   raiz.style.background = f.img ? mistura(c.fundo, funda(c.fundo, fora), f.forca / 100) : c.fundo;
   s('op-entrada', e.img ? (e.forca / 100).toFixed(3) : 0); s('b-entrada', e.borda || c.linha);
-  for (const [k, id] of [['partitura', 'partitura'], ['resultado', 'resultado-painel'], ['piano', 'tela-piano']]) {
+  for (const [k, id] of [['partitura', 'partitura'], ['resultado', 'resultado-painel,#tela-historico'], ['piano', 'tela-piano']]) {
     const a = cfg.areas[k], usa = a.img ? a : f, [img, pos, tam, rep] = usa.img ? partes(a.img ? k : 'fundo', usa) : ['none', '0 0', 'auto', 'repeat'];
     // sem imagem própria, o painel mostra o mesmo papel de parede do fundo, alinhado com ele
     regra.push(`#${id}{--img:${img};--pos:${pos};--tam:${tam};--rep:${rep};--preso:${a.img ? 'scroll' : 'fixed'};--op:${usa.img ? (a.forca / 100 * limite(usa, funda(c.painel, texto), texto)).toFixed(3) : 0};--base:${usa.img ? mistura(c.painel, funda(c.painel, texto), a.forca / 100) : c.painel}}`);
     s('b-' + k, a.borda || c.linha);
   }
   window.melodixCor?.(c.fundo, luz(c.fundo) > .35);
-  const j = cfg.areas.barra;                       // a barrinha do valkey-luz: quem desenha é o Android, com o que sair daqui
-  if (j && window.melodixBarra) {
+  for (const k of ['barra', 'historico']) {        // as janelas do valkey-luz no jogo: quem desenha é o Android, com o que sair daqui
+    const j = cfg.areas[k]; if (!j || !window.melodixBarra) continue;
     const base = j.img ? mistura(c.painel, funda(c.painel, texto), j.forca / 100) : c.painel;
-    window.melodixBarra({ url: j.img ? guarda.url('barra', j) : '', x: j.x, y: j.y, modo: j.modo, op: j.img ? j.forca / 100 * limite(j, funda(c.painel, texto), texto) : 0, cores: [base, j.borda || c.linha, c.botao, melhor(c.botao, 3.2), b2, texto] });
+    window.melodixBarra(k, { url: j.img ? guarda.url(k, j) : '', x: j.x, y: j.y, modo: j.modo, op: j.img ? j.forca / 100 * limite(j, funda(c.painel, texto), texto) : 0, cores: [base, j.borda || c.linha, c.botao, melhor(c.botao, 3.2), b2, texto] });
   }
+  if (cfg.favorita) window.melodixFavorita?.(cfg.favorita.emoji, cfg.favorita.borda || FAVORITAS[cfg.favorita.emoji]);
   let folha = $('m-regras'); if (!folha) { folha = document.createElement('style'); folha.id = 'm-regras'; document.head.append(folha); }
   folha.textContent = regra.join('\n');
   if (document.body) { const x = cfg.efeito; window.melodixEfeitos.usar(x.id, { cor: x.cor, quanto: x.quanto / 100, vel: x.vel / 100, forca: x.forca / 100 }); }
@@ -196,7 +203,12 @@ ${estilos(ESTILOS)}
 <div id="m-ajustes">${barra('m-forca', 'Força da imagem', 0, 100)}<div id="m-so-imagem">${barra('m-x', 'Lado', 0, 100)}${barra('m-y', 'Altura', 0, 100)}
 <label class="m-linha"><span>Encaixe</span><select id="m-modo"><option value="cover">Preencher</option><option value="contain">Imagem inteira</option><option value="mosaico">Repetir</option></select></label></div></div>
 <div class="m-linha" id="m-borda-linha"><span>Contorno daqui</span><input type="color" id="m-borda" aria-label="Cor do contorno desta parte"><button type="button" id="m-borda-geral">Igual ao geral</button></div>
-<h3>Efeito de fundo</h3><div class="m-efeitos"><button type="button" data-efeito=""><i>✕</i>Nenhum</button>${Object.entries(ef.lista).map(([k, e]) => `<button type="button" data-efeito="${k}"><canvas width="216" height="112"></canvas>${e.nome}</button>`).join('')}</div>
+${cfg.favorita ? `<h3>Músicas favoritas</h3><p>${PC ? 'Na aba Histórico, clique' : 'No Histórico ou na lista do jogo (♫), toque'} no coração da música. Ela sobe para o alto da lista, com a borda da cor do emoji.</p>
+<div class="m-favoritas">${Object.keys(FAVORITAS).map(e => `<button type="button" data-favorita="${e}">${e}</button>`).join('')}</div>
+<div id="m-fav-exemplo"><span></span><div>Sua música favorita<br><small>1:27, 679 notas</small></div></div>
+<p>Cor da borda</p><div class="m-bordas">${BORDAS.map(c => `<button type="button" data-borda="${c}" style="background:${c}" aria-label="Borda ${c}"></button>`).join('')}</div>
+<div class="m-linha"><span>Outra cor</span><input type="color" id="m-fav-cor" aria-label="Outra cor para a borda das favoritas"><button type="button" id="m-fav-igual">Igual ao emoji</button></div>
+` : ''}<h3>Efeito de fundo</h3><div class="m-efeitos"><button type="button" data-efeito=""><i>✕</i>Nenhum</button>${Object.entries(ef.lista).map(([k, e]) => `<button type="button" data-efeito="${k}"><canvas width="216" height="112"></canvas>${e.nome}</button>`).join('')}</div>
 <div id="m-ef-ajustes">${barra('m-quanto', 'Quantidade', 30, 200)}${barra('m-vel', 'Velocidade', 20, 250)}${barra('m-ef-forca', 'Força', 10, 100)}
 <div class="m-linha"><span>Cor do efeito</span><input type="color" id="m-ef-cor" aria-label="Cor do efeito"><button type="button" id="m-ef-natural">Cor natural</button></div></div>
 <h3>Recomeçar</h3><p>Apaga as suas cores e imagens daqui e volta ao visual que veio no app.</p><button type="button" id="m-padrao">Voltar ao padrão</button></div>`;
@@ -206,6 +218,8 @@ ${estilos(ESTILOS)}
   aba.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.estilo) { const s = ESTILOS[b.dataset.estilo] || DATAS[b.dataset.estilo]; Object.keys(CORES).forEach((k, i) => { cfg.cores[k] = s[i]; }); for (const a of Object.values(cfg.areas)) a.borda = null; Object.assign(cfg.efeito, { id: s[6], cor: null }); mudou(true); }
+    if (b.dataset.favorita) { cfg.favorita = { emoji: b.dataset.favorita, borda: null }; mudou(true); }
+    if (b.dataset.borda) { cfg.favorita.borda = b.dataset.borda; mudou(true); }
     if (b.dataset.efeito !== undefined) { cfg.efeito.id = b.dataset.efeito || null; mudou(true); }
   });
   for (const i of aba.querySelectorAll('[data-cor]')) i.addEventListener('input', () => { cfg.cores[i.dataset.cor] = i.value; mudou(); });
@@ -223,6 +237,10 @@ ${estilos(ESTILOS)}
   faixa('m-quanto', v => { cfg.efeito.quanto = v; }); faixa('m-vel', v => { cfg.efeito.vel = v; }); faixa('m-ef-forca', v => { cfg.efeito.forca = v; });
   lig('m-ef-cor', 'input', e => { cfg.efeito.cor = e.target.value; mudou(); });
   lig('m-ef-natural', 'click', () => { cfg.efeito.cor = null; mudou(true); });
+  if (cfg.favorita) {
+    lig('m-fav-cor', 'input', e => { cfg.favorita.borda = e.target.value; mudou(true); });
+    lig('m-fav-igual', 'click', () => { cfg.favorita.borda = null; mudou(true); });
+  }
   let certeza = 0;
   lig('m-padrao', 'click', async e => {
     const b = e.target;
@@ -245,12 +263,24 @@ function preencher() {
   $('m-borda-linha').hidden = area === 'fundo'; $('m-borda').value = a.borda || cfg.cores.linha; $('m-borda-geral').hidden = !a.borda;
   for (const b of aba.querySelectorAll('[data-efeito]')) b.setAttribute('aria-pressed', b.dataset.efeito === (e.id || ''));
   $('m-ef-ajustes').hidden = !e.id; $('m-quanto').value = e.quanto; $('m-vel').value = e.vel; $('m-ef-forca').value = e.forca;
+  if (cfg.favorita) {
+    const v = cfg.favorita, cor = v.borda || FAVORITAS[v.emoji], x = $('m-fav-exemplo');
+    for (const b of aba.querySelectorAll('[data-favorita]')) b.setAttribute('aria-pressed', b.dataset.favorita === v.emoji);
+    for (const b of aba.querySelectorAll('[data-borda]')) b.setAttribute('aria-pressed', b.dataset.borda === v.borda);
+    x.style.borderColor = $('m-fav-cor').value = cor; x.firstChild.textContent = v.emoji; $('m-fav-igual').hidden = !v.borda;
+  }
   $('m-ef-cor').value = e.cor || cfg.cores.azul; $('m-ef-natural').hidden = !e.cor;
 }
 /* ---- boas-vindas: a primeira coisa que se vê, até a pessoa dizer que entendeu ---- */
-const AJUDA = window.melodixAjuda || `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
-<p>O Melodix não acha a música sozinho. Sem um <b>MIDI</b> ou uma <b>partitura de piano</b>, ele não tem o que tocar.</p></div>
-<p class="sub">Escolha um dos três caminhos:</p>
+const AJUDA = window.melodixAjuda || `<div class="m-alerta m-teste"><h1 id="m-bv-titulo">Comece pelo test drive</h1>
+<p>O Melodix já vem com ${(window.melodixTestes || []).length} músicas prontas. Você testa sem baixar nem converter nada.</p></div>
+<section class="m-drive"><h2>Escolha uma música</h2>
+<div class="m-testes">${(window.melodixTestes || []).map((t, i) => `<button type="button" data-teste="teste${i + 1}">${t}</button>`).join('')}</div>
+<ol><li><b>Ouvir agora:</b> escolha uma acima e clique em <b>Ver no piano</b>. Não precisa abrir o jogo.</li>
+<li><b>Tocar no Roblox:</b> clique em <b>Abrir no AutoHotkey</b> e aceite o pedido do Windows. Depois clique no piano do jogo e aperte <kbd>F1</kbd>.</li>
+<li><kbd>F2</kbd> para, <kbd>F3</kbd> pausa e <kbd>Esc</kbd> fecha a música.</li>
+<li>Quer outra? Todas ficam na aba <b>Histórico</b>, junto com tudo que você converter.</li></ol></section>
+<p class="sub">Agora a sua música. O Melodix não acha sozinho: ele precisa de um <b>MIDI</b> ou de uma <b>partitura de piano</b>. Escolha um dos três caminhos:</p>
 <div class="m-caminhos">
 <section class="melhor"><h2>Baixar o MIDI <em>Comece por este</em></h2>
 <ol><li>Abra o Online Sequencer, entre em <b>Sequences</b> e pesquise a música.</li>
@@ -273,7 +303,9 @@ const AJUDA = window.melodixAjuda || `<div class="m-alerta"><h1 id="m-bv-titulo"
 <a href="https://www.songscription.ai/" target="_blank" rel="noopener noreferrer">Abrir o Songscription</a></section>
 </div>
 <section class="m-depois"><h2>Depois, no Melodix</h2>
-<p>Solte o arquivo em <b>"Solte o arquivo aqui"</b>. O MIDI converte na hora, e também dá para usar o botão <b>Converter um arquivo MIDI</b>. Com prints ou PDF, coloque as páginas na ordem e clique em <b>Converter</b>. Print bom é a página inteira, nítida e sem nada na frente.</p></section>`;
+<p>Solte o arquivo em <b>"Solte o arquivo aqui"</b>. O MIDI converte na hora, e também dá para usar o botão <b>Converter um arquivo MIDI</b>. Com prints ou PDF, coloque as páginas na ordem e clique em <b>Converter</b>. Print bom é a página inteira, nítida e sem nada na frente.</p></section>
+<section class="m-depois"><h2>Suas músicas</h2>
+<p>A aba <b>Histórico</b> guarda tudo que você converte: clique em uma para usar de novo, sem converter outra vez. Ficam as 500 últimas. Clique no <b>coração</b> para favoritar: ela sobe para o alto e nunca sai da lista. A <b>lixeira</b> tira a música só do Melodix. Já tem arquivos <b>.ahk</b>? Clique em <b>Adicionar arquivos .ahk</b> e escolha todos de uma vez. O emoji e a cor da borda você escolhe em <b>Personalização</b>.</p></section>`;
 let bv;
 function boasVindas(sim) {
   if (sim && !bv) {
@@ -298,9 +330,11 @@ function abrir(sim) {
   if (sim && !aba) montar();
   if (sim) preencher();
   document.body.classList.toggle('personalizando', sim);
-  for (const b of document.querySelectorAll('#abas [aria-pressed]')) b.setAttribute('aria-pressed', (b.dataset.aba === 'personalizar') === sim);
+  for (const b of document.querySelectorAll('#abas [aria-pressed]')) b.setAttribute('aria-pressed', b.dataset.aba === (sim ? 'personalizar' : document.body.classList.contains('ver-historico') ? 'historico' : 'converter'));
 }
-document.addEventListener('click', e => { const b = e.target.closest?.('#abas [data-aba]'); if (b) b.dataset.aba === 'ajuda' ? boasVindas(true) : abrir(b.dataset.aba === 'personalizar'); });
+document.addEventListener('click', e => { const b = e.target.closest?.('#abas [data-aba]'); if (!b) return; const qual = b.dataset.aba;
+  if (qual === 'converter' || qual === 'historico') document.body.classList.toggle('ver-historico', qual === 'historico');      // no Melodix Mobile e no site ela não existe
+  qual === 'ajuda' ? boasVindas(true) : abrir(qual === 'personalizar'); });
 
 /* ---- soltar um MIDI em qualquer lugar da janela; e soltar fora do lugar não pode trocar a tela pelo arquivo ---- */
 addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -317,6 +351,7 @@ addEventListener('drop', e => {
 /* ---- para o app do celular ---- */
 let calado = false;
 window.melodixVisual = {
+  fecharAjuda() { boasVindas(false); },
   /** Enquanto lê uma partitura, o fundo fica parado: todo o processador vai para a leitura. */
   async quieto(sim) {
     calado = sim; window.melodixEfeitos.pausar(sim);
@@ -335,6 +370,7 @@ window.melodixVisual = {
     const l = document.body.classList;
     if (l.contains('boas-vindas')) { if (!$('m-bv-agora').disabled) boasVindas(false); return true; }
     if (l.contains('personalizando')) { abrir(false); return true; }
+    if (l.contains('ver-historico') && !l.contains('ver-piano')) { l.remove('ver-historico'); abrir(false); return true; }
     return false;
   },
 };

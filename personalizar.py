@@ -21,7 +21,7 @@ LIMITE = 20 * 1024 * 1024
 
 CSS = (TEMA / "personalizar.css").read_text(encoding="utf-8")
 # no <head> e não em css=: o Gradio reescreve o que recebe por ali e perde regras
-HEAD = f"<style>{CSS}</style>" + "".join(f"<script>{(TEMA / n).read_text(encoding='utf-8')}</script>" for n in ("efeitos.js", "personalizar.js"))
+HEAD = f"<style>{CSS}</style>" + "".join(f"<script>{(TEMA / n).read_text(encoding='utf-8')}</script>" for n in ("efeitos.js", "historico.js", "personalizar.js"))
 
 
 def ler():

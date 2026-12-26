@@ -4,26 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Melodix</title>
-<meta name="description" content="Transforma MIDI em script .ahk e toca a prévia no piano.">
-<meta name="theme-color" content="#1a1130">
+<meta name="description" content="Transforma PDF, print ou MIDI em música para tocar no piano do jogo.">
+<meta name="theme-color" content="#0b1a33">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-192.png">
 <style>
-:root{--fundo:#1a1130;--painel:#271a47;--campo:#35255e;--linha:#523d86;--texto:#f6f2ff;--suave:#c3b8e0;--azul:#a8dcff;color-scheme:dark}
+:root{--fundo:#0b1a33;--painel:#12294d;--campo:#2a3d5f;--linha:#3f8fe0;--texto:#f3f9ff;--suave:#dde4ed;--azul:#8fe6ff;--botao:#1a7ef0;--botao-forte:#3d92f3;--botao2:#154684;--botao2-forte:#1657a4;--texto-botao:#fff;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.45 "Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 main,header{max-width:1120px;margin:0 auto;padding:0 max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
-header svg{width:40px;height:40px;flex:none}
 h1{margin:0;font-size:22px;line-height:1.15}header p{margin:2px 0 0;color:var(--suave);font-size:14px}
 h2{margin:0;font-size:17px;font-weight:600}
 .painel{background:var(--painel);border:1px solid var(--linha);border-radius:14px;padding:16px;margin-bottom:16px}
 #tela-principal{display:grid;gap:0 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 .painel>*+*{margin-top:14px}
 .botao{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 16px;border:0;border-radius:10px;
-background:#3d2b6b;color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
-.botao.forte{background:#7a48f0}.botao:hover{filter:brightness(1.12)}
+background:var(--botao2);color:var(--texto);font:600 16px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-align:center}
+.botao.forte{background:var(--botao);color:var(--texto-botao)}@media(hover:hover){.botao:hover{filter:brightness(1.12)}}
 [hidden]{display:none!important}
 .botao[disabled]{opacity:.45;cursor:default;filter:none}
 #arquivo{position:absolute;width:1px;height:1px;opacity:0}
@@ -43,9 +42,11 @@ fieldset{border:0;margin:14px 0 0;padding:0}legend{padding:0;font-size:14px;colo
 .numeros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .numeros div{background:var(--campo);border-radius:10px;padding:10px 12px}
 .numeros b{display:block;font-size:20px;color:var(--azul);font-variant-numeric:tabular-nums}.numeros span{font-size:12.5px;color:var(--suave)}
+progress{display:block;width:100%;height:12px;accent-color:var(--botao)}
+.lendo>*+*{margin-top:12px}.lendo p{margin-bottom:0}
 .aviso{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px}
 .falhou{padding:14px;border-radius:10px;background:#4a1d3f;color:#ffd9e6}.falhou b{color:#fff}.falhou p{margin:6px 0 0;font-size:14px}
-.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:#7a48f0}
+.chave{display:flex;gap:12px;align-items:flex-start;color:var(--suave);font-size:14px}.chave input{width:24px;height:24px;margin:2px 0 0;flex:none;accent-color:var(--botao)}
 .chave b{display:block;color:var(--texto);font-size:16px}
 #rodape{grid-column:1/-1;margin:0 0 20px;text-align:center}#copiar{min-height:44px;border:0;background:none;color:var(--azul);font:inherit;text-decoration:underline}
 #instalar{width:auto;min-height:44px;margin-left:auto;flex:none}
@@ -87,41 +88,193 @@ body.ver-piano main{padding:0 6px}#tela-piano.painel{padding:12px 8px}#piano-cai
 @media(max-height:480px){body.ver-piano header{display:none}body.ver-piano main{padding-top:8px}#piano-painel{flex-wrap:nowrap;margin-bottom:8px}#p-barra{margin-bottom:8px}
 #tela-piano.painel{padding:10px}#tela-piano #piano{height:160px}.painel>*+*{margin-top:8px}}
 </style>
+<style>/* camadas, de trás para a frente: cor do fundo, papel de parede, painéis, efeito, textos e botões */
+body,gradio-app,.gradio-container{background:none!important}
+#m-papel,#m-efeito{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none}
+#m-papel{z-index:-5;background:var(--img-fundo,none) var(--pos-fundo,50% 50%)/var(--tam-fundo,cover) var(--rep-fundo,no-repeat);opacity:var(--op-fundo,0)}
+#m-efeito{z-index:-1;width:100%;height:100%}
+.painel{position:relative;background:none!important;border:2px solid var(--borda,var(--linha))!important}
+.painel::before,.painel::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:12px;pointer-events:none}
+.painel::before{z-index:-3;background:var(--base,var(--painel))}
+.painel::after{z-index:-2;background-image:var(--img,none);background-position:var(--pos,50% 50%);background-size:var(--tam,cover);background-repeat:var(--rep,no-repeat);background-attachment:var(--preso,scroll);opacity:var(--op,0)}
+#partitura{--borda:var(--b-partitura)}#resultado-painel{--borda:var(--b-resultado)}#tela-piano{--borda:var(--b-piano)}
+.painel h2,.painel .vazio,.painel .teclas,.painel .nota,.painel .fila,.painel .pronto,#topo{text-shadow:0 1px 3px var(--sombra),0 0 8px var(--sombra)}
+#topo h1{color:var(--texto-fora)}#topo p,#topo .versao,#logs{color:var(--suave-fora)!important}
+#logs{text-shadow:0 1px 3px var(--sombra)}
+#topo img{width:60px;height:60px;border-radius:14px;flex:none}
+#topo .versao{margin-left:0!important}
+#abas{display:flex;gap:6px;margin-left:auto;padding:4px;border-radius:12px;border:2px solid var(--linha);background:var(--vidro)}
+#topo #abas button{border:0;border-radius:8px;padding:8px 14px;background:none;color:var(--texto);font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer;text-shadow:none}
+#topo #abas button:hover{background:var(--botao2)}
+#topo #abas button[aria-pressed=true]{background:var(--botao);color:var(--texto-botao)}
+.painel .form>.block,.painel .block:has(>.label-wrap){background:var(--vidro)!important}
+.painel .form{background:none!important;border:0!important;box-shadow:none!important}.painel .form>.block{border:2px solid var(--linha)!important;border-radius:10px!important}
+.painel .block:has(>.html-container){background:none!important}
+@media(max-width:640px){#topo{flex-wrap:wrap}#topo .versao{order:1;margin-left:auto!important}#abas{order:2;width:100%;margin:0}#topo #abas button{flex:1}}
+
+/* a entrada dos arquivos tem imagem própria; o texto ganha um apoio para continuar legível */
+#entrada{position:relative;isolation:isolate;overflow:hidden;background:var(--painel)!important;border:2px solid var(--b-entrada,var(--linha))!important}
+#entrada::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;pointer-events:none;background:var(--img-entrada,none) var(--pos-entrada,50% 50%)/var(--tam-entrada,cover) var(--rep-entrada,no-repeat);opacity:var(--op-entrada,0)}
+#entrada [data-testid=upload-text]{width:auto;height:auto;min-height:0;margin:auto;padding:8px 18px;border-radius:14px;background:var(--vidro-forte);color:var(--texto);line-height:1.35}
+#entrada .file-preview-holder{background:none}#entrada table{background:var(--vidro-forte);color:var(--texto)}
+#entrada>label,#entrada [data-testid=block-label]{background:var(--vidro-forte)!important;z-index:2}
+
+/* painel da personalização */
+#m-aba{position:fixed;top:0;right:0;bottom:0;left:auto;width:372px;max-width:100vw;z-index:900;display:none;flex-direction:column;background:var(--painel);border-left:2px solid var(--linha);color:var(--texto);font:14px/1.4 "Segoe UI",system-ui,sans-serif;box-shadow:-12px 0 32px rgba(0,0,0,.35)}
+body.personalizando #m-aba{display:flex}
+@media(min-width:760px){body.personalizando gradio-app{display:block!important;width:auto!important;margin-right:372px!important}}
+#m-aba *{box-sizing:border-box}
+#m-aba header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:2px solid var(--linha)}
+#m-aba header b{font-size:17px;font-weight:650}
+#m-aba #m-salvo{margin-left:auto;min-width:112px;background:var(--botao);border-color:var(--botao);color:var(--texto-botao)}
+#m-aba #m-salvo[data-estado=ok]{background:#14804a;border-color:#4fe09a;color:#fff}
+#m-aba #m-salvo[data-estado=fazendo]{background:#8a5a00;border-color:#ffc861;color:#fff}
+#m-espalhar{width:100%;margin-top:8px}
+#m-corpo{flex:1;overflow-y:auto;padding:4px 16px 20px;scrollbar-color:var(--botao) transparent;scrollbar-width:thin}
+#m-aba h3{margin:18px 0 10px;font-size:15px;font-weight:650;color:var(--texto)}
+#m-aba p{margin:0 0 10px;color:var(--suave);font-size:13px}
+#m-aba button{border:2px solid var(--linha);border-radius:10px;background:var(--botao2);color:var(--texto);font:600 14px "Segoe UI",system-ui,sans-serif;min-height:38px;padding:6px 12px;cursor:pointer}
+#m-aba button:hover{background:var(--botao2-forte)}
+#m-aba button.forte{background:var(--botao);border-color:var(--botao);color:var(--texto-botao)}
+#m-aba button.forte:hover{background:var(--botao-forte)}
+#m-aba button:focus-visible,#m-aba input:focus-visible,#m-aba select:focus-visible,#abas button:focus-visible{outline:2px solid var(--azul)!important;outline-offset:2px}
+.m-estilos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#m-aba .m-estilos button{padding:0 0 6px;overflow:hidden;font-size:13px}
+.m-estilos i{display:flex;height:30px;margin-bottom:6px}.m-estilos i u{flex:1}
+.m-cores{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.m-cores label,.m-linha{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--texto)}
+#m-aba input[type=color]{appearance:none;width:38px;height:30px;padding:0;border:2px solid var(--linha);border-radius:8px;background:none;cursor:pointer;flex:none}
+#m-aba input[type=color]::-webkit-color-swatch-wrapper{padding:0}#m-aba input[type=color]::-webkit-color-swatch{border:0;border-radius:5px}
+#m-aba select{width:100%;min-height:38px;border:2px solid var(--linha);border-radius:10px;padding:0 10px;background:var(--campo);color:var(--texto);font:600 14px "Segoe UI",system-ui,sans-serif}
+#m-aba select option{background:var(--painel);color:var(--texto)}
+.m-linha{margin:10px 0}.m-linha>span:first-child{flex:0 0 118px}
+#m-aba input[type=range]{flex:1;min-width:0;accent-color:var(--azul);cursor:pointer}
+.m-foto{height:112px;margin:10px 0;border:2px solid var(--linha);border-radius:10px;background:var(--campo) center/cover no-repeat;display:grid;place-content:center;color:var(--suave);font-size:13px;text-align:center;padding:0 16px}
+.m-dupla{display:flex;gap:8px}.m-dupla button{flex:1}
+.m-efeitos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#m-aba .m-efeitos button{padding:0 0 5px;overflow:hidden;font-size:12px;line-height:1.2}
+.m-efeitos canvas,.m-efeitos i{display:grid;place-content:center;width:100%;height:56px;margin-bottom:5px;background:#0b1526;color:#9fb4d0;font-style:normal;font-size:20px}
+.m-bordas{display:grid;grid-template-columns:repeat(9,1fr);gap:7px}#m-aba .m-bordas button{min-height:34px;padding:0;border:2px solid var(--linha)}#m-aba .m-bordas button[aria-pressed=true]{border-color:var(--texto);box-shadow:0 0 0 2px var(--azul)}
+.m-favoritas{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}#m-aba .m-favoritas button{padding:4px 0;font-size:22px}
+#m-fav-exemplo{display:flex;align-items:center;gap:12px;margin:10px 0;padding:8px 12px;border:2px solid;border-radius:9px;background:var(--botao2);color:var(--texto);font-size:14px}#m-fav-exemplo span{font-size:20px}
+#m-aba button[aria-pressed=true]{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul)}
+#m-erro{padding:10px 12px;border-radius:10px;background:#4a1d3f;color:#ffd9e6;margin:10px 0}
+#m-aba [hidden]{display:none!important}
+
+/* a prévia no piano usa as mesmas cores */
+#tela-piano button.pb{background:var(--botao2)!important;border-width:2px!important}#tela-piano button.pb:hover{background:var(--botao2-forte)!important}
+#tela-piano #p-tocar{background:var(--botao)!important;border-color:var(--botao)!important;color:var(--texto-botao)!important}#tela-piano #p-tocar:hover{background:var(--botao-forte)!important}
+#piano-caixa{background:var(--vidro-forte)!important}#piano-visor{color:var(--sobre-azul)!important;box-shadow:none!important}#piano-visor div{color:var(--sobre-azul)!important}
+#piano-rolo{border-top-color:var(--botao)!important}#piano .c{color:var(--botao)!important}#piano .b.on{color:var(--sobre-azul)!important}#piano .p.on{background:var(--botao)!important;color:var(--texto-botao)!important}
+
+/* histórico e test drive */
+body:not(.ver-historico) #tela-historico,body.ver-historico #tela-principal,body.ver-piano #tela-historico{display:none!important}
+#hist-lista{display:grid;gap:8px;margin-top:14px}
+#hist-lista .hist{display:flex;border:2px solid transparent;border-radius:10px;background:var(--botao2);overflow:hidden}
+#hist-lista .hist button{border:0;background:none;color:var(--texto);font:inherit;cursor:pointer;min-height:58px}
+#hist-lista .hist .cor{flex:0 0 54px;font-size:21px}#hist-lista .hist .abre{flex:1;min-width:0;padding:8px 12px 8px 0;text-align:left;overflow-wrap:anywhere}
+.m-teste{background:#14804a!important;border-color:#4fe09a!important}
+.m-drive{margin-top:14px;padding:16px 18px;border:2px solid #4fe09a;border-radius:14px;background:var(--botao2)}#m-bv .m-drive ol{margin:14px 0 0}
+.m-testes{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+#m-bv .m-testes button{min-height:50px;padding:8px 14px;border:0;border-radius:10px;background:var(--botao);color:var(--texto-botao);font:650 16px "Segoe UI",system-ui,sans-serif;cursor:pointer}#m-bv .m-testes button::before{content:"♪  "}
+#hist-lista .hist[hidden],#hist-busca[hidden],#hist-nada[hidden]{display:none!important}
+#hist-lista .hist .lixo{flex:0 0 54px;display:flex;align-items:center;justify-content:center;opacity:.75}#hist-lista .hist .lixo:hover{opacity:1}
+#hist-lista .hist .lixo.certeza{flex-basis:88px;opacity:1;background:#b3263a;color:#fff;font-weight:650;font-size:14px}
+#hist-busca{box-sizing:border-box;width:100%;min-height:46px;margin-top:14px;padding:8px 14px;border:1px solid var(--linha);border-radius:10px;background:var(--vidro);color:var(--texto);font:inherit}#hist-busca::placeholder{color:var(--suave)}
+#hist-lista .hist b{display:block}#hist-lista .hist small{color:var(--suave);font-size:13px}#hist-lista .hist button:focus-visible{outline-offset:-3px}
+/* o que vale conferir depois de converter: é dica, não erro */
+.dicas{margin:12px 0 0;border:1px solid var(--linha);border-radius:10px;background:var(--vidro);color:var(--texto);font-size:14px;overflow-wrap:anywhere}
+.dicas summary{padding:10px 14px;cursor:pointer;font-weight:600;color:var(--texto)}.dicas summary span{color:var(--suave);font-weight:400}
+.dicas ul{margin:0;padding:0 14px 10px 32px;list-style:disc;color:var(--suave)}.dicas li{margin:0 0 6px}
+@media(max-width:640px){#topo #abas.quatro{gap:3px}#topo #abas.quatro button{flex:1 1 auto;padding:10px 3px;font-size:13px}}
+
+/* boas-vindas */
+#m-bv{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;display:none;place-items:center;padding:16px;color:var(--texto);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+body.boas-vindas #m-bv{display:grid}
+body.boas-vindas gradio-app,body.boas-vindas #topo,body.boas-vindas main{visibility:hidden}
+#m-bv *{box-sizing:border-box}
+#m-bv-caixa{display:flex;flex-direction:column;width:100%;max-width:1100px;max-height:calc(100vh - 32px);border:2px solid var(--linha);border-radius:18px;background:var(--painel);overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+#m-bv-texto{overflow-y:auto;padding:20px 24px 18px;outline:none;scrollbar-color:var(--botao) transparent;scrollbar-width:thin}
+.m-alerta{padding:14px 20px;border:2px solid #ff8a80;border-radius:14px;background:#a3182a}
+#m-bv h1{margin:0 0 4px;font-size:32px;line-height:1.15;font-weight:800;color:#fff}#m-bv .m-alerta p{color:#fff;font-size:16px}
+#m-bv h2{margin:0 0 10px;font-size:18px;line-height:1.3;font-weight:650;color:var(--texto)}
+#m-bv p{margin:0;color:var(--suave);font-size:14px}#m-bv .sub{margin:14px 0 10px;font-size:16px;color:var(--texto)}
+.m-caminhos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.m-caminhos .melhor{border-color:#4fe09a!important}
+.melhor em{display:inline-block;margin-left:6px;padding:2px 9px;border-radius:8px;background:#14804a;color:#fff;font:650 12px/1.5 "Segoe UI",sans-serif;vertical-align:middle}
+.m-caminhos section{display:flex;flex-direction:column;padding:16px;border:2px solid var(--linha);border-radius:14px;background:var(--campo)}
+#m-bv ol{margin:0 0 12px;padding-left:22px;list-style:decimal}#m-bv li{margin:0 0 7px;padding-left:4px}#m-bv li::marker{color:var(--azul);font-weight:700}
+#m-bv a{display:block;margin-top:auto;padding:11px 14px;border-radius:10px;background:var(--botao);color:var(--texto-botao);font-weight:650;text-align:center;text-decoration:none}
+#m-bv a:hover{background:var(--botao-forte)}.m-caminhos p{margin-bottom:14px!important}
+.m-depois{margin-top:14px}#m-bv .m-depois h2{margin-bottom:4px}#m-bv .m-depois p{font-size:15px}
+#m-bv kbd{padding:1px 7px;border:1px solid var(--azul);border-bottom-width:3px;border-radius:6px;background:var(--painel);font:600 12px "Segoe UI",sans-serif;color:var(--texto)}
+#m-bv #m-bv-pe{display:flex;gap:12px;justify-content:flex-end;padding:14px 28px;border-top:2px solid var(--linha)}
+#m-bv #m-bv-pe button{min-height:46px;padding:0 20px;border:2px solid var(--linha);border-radius:10px;background:var(--botao2);color:var(--texto);font:600 15px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+#m-bv #m-bv-pe button:hover{background:var(--botao2-forte)}
+#m-bv #m-bv-pe #m-bv-nunca{background:#14804a;border-color:#4fe09a;color:#fff}#m-bv #m-bv-pe #m-bv-nunca:hover{background:#0f6a3c}
+#m-bv a:focus-visible,#m-bv button:focus-visible{outline:2px solid var(--azul);outline-offset:2px}
+#m-bv #m-bv-pe button:disabled{background:var(--campo)!important;border-color:var(--linha)!important;color:var(--suave)!important;cursor:default}
+@media(max-width:860px){.m-caminhos{grid-template-columns:1fr}#m-bv{padding:10px}#m-bv-caixa{max-height:calc(100vh - 20px)}#m-bv-texto{padding:18px}#m-bv #m-bv-pe{flex-direction:column-reverse;padding:12px 18px}}
+</style>
+<style>
+#topo{flex-wrap:wrap}#topo #instalar{margin:0}
+#entrada{display:grid;place-items:center;min-height:138px;padding:14px;border-radius:12px}
+#entrada>label.botao{width:auto;max-width:100%;min-height:56px;padding:6px 20px;border:2px solid var(--azul);color:var(--texto)}
+.painel label.campo,.painel legend,.painel .chave,.painel .chave b,#rodape{text-shadow:0 1px 3px var(--sombra),0 0 8px var(--sombra)}
+.painel .opcoes label{background:var(--vidro);text-shadow:none}.painel .opcoes label:has(:checked){background:var(--campo)}
+#rodape{color:var(--suave-fora)}#copiar{color:inherit}
+#m-aba button,#m-aba select{min-height:44px}#m-aba input[type=color]{width:46px;height:36px}
+@media(max-width:640px){#m-aba{width:100vw;border-left:0}body.personalizando{overflow:hidden}#topo #abas button{padding:10px 4px;font-size:14px}#m-bv h1{font-size:27px}}
+@media(max-height:480px){body.ver-piano #topo{display:none}}
+</style>
+<script>      // celular com o WebView de fábrica (Android 11) não tem estes três
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...n) { this.textContent = ''; this.append(...n); };
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', {value(i) { return this[i < 0 ? this.length + i : i]; }});
+if (!String.prototype.replaceAll) String.prototype.replaceAll = function (a, b) { return this.split(a).join(b); };
+</script>
 </head>
 <body>
-<header>
-<svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="10" fill="#8a5cf6"/><path d="M9 10h8v24H9zM18 10h8v24h-8zM27 10h8v24h-8z" fill="#f6f2ff"/><path d="M14.5 10h5v14h-5zM24.5 10h5v14h-5z" fill="#1a1130"/><path d="M27 29h8v5h-8z" fill="#a8dcff"/></svg>
-<div><h1 id="marca">Melodix</h1><p id="lema">Do MIDI para o piano, no navegador</p></div>
+<header id="topo">
+<img id="logo" src="data:image/webp;base64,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" alt="">
+<div><h1 id="marca">Melodix</h1><p id="lema">Sua música, do seu jeito</p></div>
 <button class="botao" id="instalar" type="button" hidden>Instalar</button>
+<nav id="abas" aria-label="Partes do app"><button type="button" data-aba="converter" aria-pressed="true">Converter</button>
+<button type="button" data-aba="personalizar" aria-pressed="false">Personalização</button>
+<button type="button" data-aba="ajuda" id="aba-ajuda">Achar partituras</button></nav>
 </header>
 <main>
 <div id="tela-principal">
 <section class="painel" id="preparo" hidden>
 <h2>Preparação</h2>
 <p class="nota" id="permissao" role="status"></p>
-<button class="botao forte" id="ativar" type="button">Ativar permissão</button>
-<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e simplifica acordes com mais de 6 notas.</span></label>
+<button class="botao forte" id="ativar" type="button">Ativar</button>
+<label class="chave"><input type="checkbox" id="leve"><span><b>Modo leve</b>Para celular fraco: fecha esta tela durante o jogo e toca menos notas nas partes muito cheias.</span></label>
 </section>
-<section class="painel">
+<section class="painel" id="partitura">
 <h2>Música</h2>
-<div><input type="file" id="arquivo"><label for="arquivo" class="botao forte">Escolher MIDI ou .ahk</label></div>
+<div id="entrada"><input type="file" id="arquivo" multiple><label for="arquivo" class="botao forte" id="escolher">Escolher PDF, print ou MIDI</label></div>
 <label class="campo">Nome da música<input id="nome" type="text" maxlength="80" placeholder="Vazio usa o nome do arquivo" autocomplete="off"></label>
 <fieldset id="teclado"><legend>Teclado do jogo</legend><div class="opcoes">
 <label><input type="radio" name="teclas" value="61" checked>61 teclas</label><label><input type="radio" name="teclas" value="88">88 teclas</label></div></fieldset>
-<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue o MIDI"></label>
-<p class="nota">Tem só o print ou PDF? Converta no Melodix do PC e abra o <b>.ahk</b> aqui. A música fica no seu aparelho: nada é enviado.</p>
+<label class="campo">BPM<input id="bpm" type="number" inputmode="numeric" min="20" max="400" placeholder="Vazio segue a música"></label>
+<p class="nota" id="ajuda">Prints: escolha todos de uma vez, com os nomes na ordem da música. A partitura é lida no seu aparelho: nada é enviado.</p>
 </section>
-<section class="painel">
+<section class="painel" id="resultado-painel">
 <h2>Resultado</h2>
 <div id="resultado" aria-live="polite"><div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div></div>
 <button class="botao forte" id="jogo" type="button" hidden disabled>Tocar no jogo</button>
 <button class="botao forte" id="ver" type="button" disabled>Tocar no piano</button>
-<button class="botao" id="baixar" type="button" disabled>Baixar .ahk</button>
-<button class="botao" id="enviar" type="button" hidden disabled>Enviar .ahk</button>
-<p class="nota" id="sobre">O .ahk toca no jogo só em computador com Windows.</p>
+<button class="botao" id="mid" type="button" disabled>Baixar .mid para o valkey-luz</button>
+<button class="botao" id="enviar" type="button" hidden disabled>Enviar .mid</button>
+<button class="botao" id="baixar" type="button" disabled>Baixar .ahk para o PC</button>
+<p class="nota" id="sobre">No celular, abra o .mid no app valkey-luz para tocar no jogo. O .ahk é para computador com Windows.</p>
 </section>
 <p class="nota" id="rodape" hidden><span id="versao"></span> <button type="button" id="copiar">Copiar informações para suporte</button></p>
 </div>
+<section id="tela-historico" class="painel">
+<h2>Histórico</h2>
+<p class="nota">Tudo que você converte ou abre fica aqui, junto das de teste. Toque na música para usar, ou no coração para favoritar. A lixeira tira só daqui: o seu arquivo continua no celular.</p>
+<div id="hist-lista"></div>
+</section>
 <section id="tela-piano" class="painel">
 <div id="piano-topo"><button id="voltar" class="botao" type="button">← Voltar</button><h2 id="titulo"></h2></div>
 <div id="piano-caixa">
@@ -319,6 +472,833 @@ window.melodixPiano = {
 })();
 
 </script>
+<script>
+// o visual (tema/personalizar.js) guardado no próprio aparelho: as escolhas no localStorage e as imagens no IndexedDB
+window.melodixGuarda = (() => {
+  const PADRAO = {"cores": {"fundo": "#0b1a33", "painel": "#12294d", "linha": "#3f8fe0", "botao": "#1a7ef0", "azul": "#8fe6ff", "texto": "#f3f9ff"}, "areas": {"fundo": {"img": "padrao", "v": 1, "forca": 60, "x": 50, "y": 50, "modo": "cover", "borda": null, "claro": 237, "escuro": 165}, "entrada": {"img": "padrao", "v": 1, "forca": 85, "x": 50, "y": 50, "modo": "cover", "borda": null, "claro": 240, "escuro": 102}, "partitura": {"img": "padrao", "v": 1, "forca": 100, "x": 16, "y": 50, "modo": "cover", "borda": null, "claro": 240, "escuro": 102}, "resultado": {"img": "padrao", "v": 1, "forca": 100, "x": 86, "y": 50, "modo": "cover", "borda": null, "claro": 240, "escuro": 102}, "piano": {"img": "padrao", "v": 1, "forca": 100, "x": 50, "y": 50, "modo": "cover", "borda": null, "claro": 240, "escuro": 102}}, "efeito": {"id": "bolhas", "cor": null, "quanto": 100, "vel": 100, "forca": 80}}, app = window.MelodixApp || window.Valkey, urls = {}; let bd;
+  if (!app) for (const a of Object.values(PADRAO.areas)) a.img = null;       // no site as imagens não vão junto
+  if (window.Valkey) { PADRAO.areas.barra = {...PADRAO.areas.resultado, x: 50, y: 42}; PADRAO.areas.historico = {...PADRAO.areas.resultado}; }
+  const abrir = () => bd = bd || new Promise((sim, nao) => { const r = indexedDB.open('visual', 1); r.onupgradeneeded = () => r.result.createObjectStore('imagens'); r.onsuccess = () => sim(r.result); r.onerror = () => { bd = null; nao(r.error); }; });
+  const usar = async (modo, f) => { const t = (await abrir()).transaction('imagens', modo), r = f(t.objectStore('imagens')); return new Promise((sim, nao) => { t.oncomplete = () => sim(r.result); t.onerror = t.onabort = () => nao(Object.assign(new Error(), {status: 507})); }); };
+  const trocar = (area, b) => { const velha = urls[area]; urls[area] = b ? URL.createObjectURL(b) : ''; if (velha) setTimeout(() => URL.revokeObjectURL(velha), 5000); };
+  return {
+    async ler() {
+      const d = JSON.parse(localStorage.visual || 'null') || PADRAO;
+      for (const [k, a] of Object.entries(d.areas || {})) if (a?.img === 'meu') { const b = await usar('readonly', o => o.get(k)).catch(() => null); if (b) trocar(k, b); else a.img = null; }
+      return d;
+    },
+    async gravar(d) { localStorage.visual = JSON.stringify(d); },
+    agora(d) { try { localStorage.visual = JSON.stringify(d); } catch { } },
+    async limpar() { localStorage.removeItem('visual'); await usar('readwrite', o => o.clear()).catch(() => {}); return JSON.parse(JSON.stringify(PADRAO)); },
+    async por(area, b) { await usar('readwrite', o => o.put(b, area)); trocar(area, b); },
+    tirar: area => usar('readwrite', o => o.delete(area)),
+    url: (area, a) => a.img === 'padrao' ? new URL(`padrao/${area === 'fundo' ? 'fundo' : 'entrada'}.webp`, location.href).href : urls[area] || '',
+  };
+})();
+window.melodixCor = (cor, claro) => (window.MelodixApp || window.Valkey)?.cor?.(cor, claro);
+window.melodixNomes = {partitura: 'Painel Música', ...(window.Valkey && {barra: 'Barrinha do jogo', historico: 'Janela histórico'})};
+// a barrinha e a janela do histórico ficam fora desta página: vão para o Android já prontas, em uma imagem parada (GIF animado pesaria no jogo)
+if (window.Valkey?.janela) {
+  const estados = {};
+  window.melodixBarra = (area, d) => { const e = estados[area] = estados[area] || {ultima: '', vez: 0}; clearTimeout(e.relogio); e.relogio = setTimeout(async () => {
+    const chave = JSON.stringify(d), eu = ++e.vez; if (chave === e.ultima) return;
+    let b64 = '';
+    if (d.url) try {
+      const foto = await createImageBitmap(await (await fetch(d.url)).blob()), t = document.createElement('canvas'), W = t.width = 960, H = t.height = area === 'barra' ? 200 : 720, c = t.getContext('2d');
+      c.fillStyle = d.cores[0]; c.fillRect(0, 0, W, H); c.globalAlpha = d.op; c.imageSmoothingQuality = 'high';
+      const k = d.modo === 'cover' ? Math.max(W / foto.width, H / foto.height) : H / foto.height, w = foto.width * k, h = foto.height * k;
+      if (d.modo === 'mosaico') { const q = area === 'barra' ? 1 : 3; for (let y = 0; y < q; y++) for (let x = 0; x < W; x += w / q) c.drawImage(foto, x, y * H / q, w / q, h / q); }
+      else c.drawImage(foto, (W - w) * d.x / 100, (H - h) * d.y / 100, w, h);
+      foto.close(); b64 = t.toDataURL('image/jpeg', .88).split(',')[1];
+    } catch { }                                    // sem a imagem, a barrinha fica só com as cores
+    if (eu !== e.vez) return;
+    e.ultima = chave; Valkey.janela(area, d.cores.join(), b64);
+  }, 300); };
+}
+if (window.Valkey?.favorita) { let ultima = ''; window.melodixFavorita = (emoji, cor) => { window.valkeyFavorita = [emoji, cor]; window.valkeyHistorico?.(); if (ultima !== emoji + cor) { ultima = emoji + cor; Valkey.favorita(emoji, cor); } }; }
+const TESTES = window.Valkey?.testes ? JSON.parse(Valkey.testes()) : [];
+window.melodixAjuda = window.Valkey ? `<div class="m-alerta m-teste"><h1 id="m-bv-titulo">Comece pelo test drive</h1>
+<p>O app já vem com ${TESTES.length} músicas prontas. Você testa sem baixar nem converter nada.</p></div>
+<section class="m-drive"><h2>Escolha uma música</h2>
+<div class="m-testes">${TESTES.map((t, i) => `<button type="button" data-teste="${i}">${t.titulo}</button>`).join('')}</div>
+<ol><li><b>Ouvir agora:</b> escolha uma acima e toque em <b>Ouvir antes</b>. Funciona na hora, sem ativar nada.</li>
+<li><b>Tocar no Roblox:</b> toque em <b>Tocar no jogo</b>. Na primeira vez, o app guia você para ativar (passo 1, logo abaixo).</li>
+<li>No jogo, <b>sente no piano</b>, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li>
+<li>Quer outra? Toque em <b>♫</b> na barrinha: todas estão na lista.</li></ol></section>
+<p class="sub">Para tocar no jogo e usar as suas músicas:</p>
+<div class="m-caminhos">
+<section class="melhor"><h2>1. Ativar <em>Só na primeira vez</em></h2>
+<ol><li>Ligue o <b>Wi-Fi</b> e toque em <b>Ativar</b>. O app abre cada tela do celular para você.</li>
+<li>Toque 7 vezes em <b>Número de compilação</b> e volte aqui.</li>
+<li>Toque em <b>Ativar</b> de novo, ligue a <b>Depuração por Wi-Fi</b> e entre nela tocando no nome.</li>
+<li>Toque em <b>Parear o dispositivo com um código de pareamento</b>. Sem fechar a janela, puxe a barra do alto da tela para baixo. No aviso do valkey-luz, toque na <b>setinha</b> e em <b>Digitar o código</b>.</li></ol>
+<p>No Xiaomi, Redmi ou POCO, ligue também <b>Depuração USB</b> e <b>Depuração USB (Configurações de segurança)</b>, na mesma lista. Não precisa de computador. Se o celular reiniciar, toque em Ativar e ligue a depuração de novo; quase sempre é sem código.</p><p>No Samsung, o <b>Bloqueador automático</b> para a música. Se você só pausar por 30 minutos, ele volta sozinho. O app avisa e mostra onde fica.</p><p>Tocou e não saiu som? Aumente o volume do celular.</p></section>
+<section><h2>2. Trazer a música</h2>
+<ol><li>Tem um <b>MIDI</b>? Toque em <b>Escolher MIDI ou .ahk</b>.</li>
+<li>Tem <b>PDF ou print</b>? Converta no app <b>Melodix Mobile</b>. A música aparece sozinha aqui, na aba <b>Histórico</b>.</li>
+<li>Não tem nada? Procure a música no Online Sequencer, ouça e baixe o <b>MIDI</b>.</li></ol>
+<a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
+<section><h2>3. Tocar no jogo</h2>
+<ol><li>Toque em <b>Tocar no jogo</b>. O Roblox abre com uma barrinha por cima.</li>
+<li>Sente no piano. Se o jogo perguntar <b>Mobile</b> ou <b>Desktop</b>, espere um instante: o app escolhe <b>Mobile</b> por você e avisa na barrinha. Já estava no Desktop? A música toca nele também.</li>
+<li>Com o piano aberto, aperte <b>Tocar</b> na barrinha e tire as mãos da tela.</li></ol>
+<p>Ele acha as teclas sozinho e começa depois de alguns segundos. Deixe a música pronta <b>antes</b> de sentar no piano: se você ficar uns 25 segundos fora do Roblox, ele pode tirar você do mapa.</p></section>
+</div>
+<section class="m-depois"><h2>Suas músicas</h2>
+<p>A aba <b>Histórico</b> guarda tudo que você converte ou abre. Toque em uma música para usar de novo, sem procurar o arquivo.</p></section>
+<section class="m-depois"><h2>Trocar de música sem sair do jogo</h2>
+<p>Toque em <b>♫</b> na barrinha: abre a lista das suas músicas no meio da tela. Toque em uma e aperte <b>Tocar</b>. Tudo que você converte no Melodix Mobile ou abre aqui entra nessa lista sozinho, mesmo sem tocar e sem salvar arquivo. Ficam as 50 últimas. Toque no <b>coração</b> para favoritar: a música sobe para o alto, a borda muda de cor e ela nunca sai da lista. O emoji você escolhe em <b>Personalização</b>. O <b>–</b> encolhe a lista e o <b>X</b> fecha.</p></section>
+<section class="m-depois"><h2>Durante a música</h2>
+<p>Não mexa no piano nem abra o chat. Se mexer, o app para e avisa: aperte <b>Tocar</b> e ele arruma tudo. A barrinha atrapalha? O botão <b>–</b> minimiza: fica só o piano redondo, e tocar nele abre a barrinha de novo. Se o jogo estiver lento e a música tiver muitas notas, o app avisa e toca menos notas nas partes cheias. Alguns jogos proíbem tocar automático, então confira as regras.</p></section>` : `<div class="m-alerta"><h1 id="m-bv-titulo">Precisa ler para usar</h1>
+<p>O Melodix não acha a música sozinho. Sem um <b>MIDI</b> ou uma <b>partitura de piano</b>, ele não tem o que tocar.</p></div>
+<p class="sub">Escolha um dos três caminhos:</p>
+<div class="m-caminhos">
+<section class="melhor"><h2>Baixar o MIDI <em>Comece por este</em></h2>
+<ol><li>Abra o Online Sequencer, entre em <b>Sequences</b> e pesquise a música.</li>
+<li>Abra uma e aperte play. <b>Ouça até o fim</b> para ver se está boa.</li>
+<li>Gostou? Arraste a página para o lado até achar <b>Download .mid</b>. O <b>.mp3</b> não serve.</li>
+<li>Volte aqui e toque em <b>Escolher PDF, print ou MIDI</b>.</li></ol>
+<p>Prefira versões só de piano. O arquivo certo tem <b>.mid</b> no nome.</p>
+<a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
+<section><h2>Achar a partitura</h2>
+<ol><li>No MuseScore, procure a música com a palavra <b>piano</b>.</li>
+<li>Sem conta no site, use prints: aperte <b>ligar</b> e <b>diminuir volume</b> juntos, um print por página, com todas as linhas aparecendo.</li>
+<li>A folha precisa estar <b>branca</b>. Ficou cinza? Desligue o <b>modo escuro</b> do celular e tire de novo.</li>
+<li>Volte aqui e toque em <b>Escolher PDF, print ou MIDI</b>. O print não apareceu? Toque em <b>☰</b> e em <b>Imagens</b>.</li></ol>
+<p>Com conta, o botão <b>Download</b> baixa em <b>MIDI</b> ou <b>PDF</b>. A conta grátis baixa músicas de domínio público e as marcadas como Original. As outras pedem assinatura.</p>
+<a href="https://musescore.com/sheetmusic" target="_blank" rel="noopener noreferrer">Abrir o MuseScore</a></section>
+<section><h2>Só tenho o áudio</h2>
+<ol><li>No Songscription, que pede para você confirmar que tem direito de usar o áudio, envie um <b>MP3</b> ou cole o link do <b>YouTube</b>.</li>
+<li>Escolha <b>piano</b> e espere a partitura aparecer.</li>
+<li>Baixe em <b>MIDI</b> ou <b>PDF</b>, ou tire prints dela.</li></ol>
+<p>O grátis faz só 30 segundos de cada música, e baixar é pago. Pode errar notas.</p>
+<a href="https://www.songscription.ai/" target="_blank" rel="noopener noreferrer">Abrir o Songscription</a></section>
+</div>
+<section class="m-depois"><h2>Depois, no Melodix Mobile</h2>
+<p>O MIDI converte na hora. PDF e print levam alguns minutos por página: pode sair do app, que ele avisa no fim. Escolha todos os prints de uma vez, na ordem da música. Print bom é a página inteira, nítida e sem nada na frente.</p></section>`;
+</script>
+<script>/* Efeitos de fundo do Melodix: tudo desenhado na hora, sem imagens baixadas. */
+window.melodixEfeitos = (() => {
+const V = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a), { sin, cos, max, min, floor } = Math;
+const um = l => l[floor(Math.random() * l.length)];
+const rgba = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+
+// cada desenho é feito uma vez só e depois carimbado: é o que deixa tudo leve
+let carimbos = new Map();
+function carimbo(chave, lado, pintar) {
+  let c = carimbos.get(chave);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = lado;
+    const x = c.getContext('2d'); x.translate(lado / 2, lado / 2); x.lineCap = x.lineJoin = 'round';
+    pintar(x, lado / 2); carimbos.set(chave, c);
+  }
+  return c;
+}
+function por(c, img, x, y, lado, ang = 0, alfa = 1, largura = 1) {
+  c.globalAlpha = max(0, min(1, alfa));
+  if (!ang && largura === 1) return c.drawImage(img, x - lado / 2, y - lado / 2, lado, lado);
+  c.save(); c.translate(x, y); c.rotate(ang); c.scale(largura, 1); c.drawImage(img, -lado / 2, -lado / 2, lado, lado); c.restore();
+}
+const brilho = cor => carimbo('b' + cor, 64, (x, r) => {
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, '#fff'); g.addColorStop(.18, rgba(cor, .95)); g.addColorStop(.5, rgba(cor, .28)); g.addColorStop(1, rgba(cor, 0));
+  x.fillStyle = g; x.fillRect(-r, -r, r * 2, r * 2);
+});
+const mancha = cor => carimbo('m' + cor, 128, (x, r) => {
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, rgba(cor, .8)); g.addColorStop(.5, rgba(cor, .3)); g.addColorStop(1, rgba(cor, 0));
+  x.fillStyle = g; x.fillRect(-r, -r, r * 2, r * 2);
+});
+
+/* coisas que caem ou sobem balançando */
+function flutua({ qtd, tam, vel, sobe, balanco = 20, gira = 0, vira = 0, alfa = [.5, .95], img }) {
+  return {
+    qtd,
+    cria(w, h, cor) {
+      const s = R(...tam);
+      return { x: R(0, w), y: R(-h * .1, h * 1.1), s, v: R(...vel) * (sobe ? -1 : 1) * (.6 + s / tam[1] * .4), f: R(0, V), b: R(.5, 1) * balanco,
+               r: R(.4, 1.1), a: gira ? R(0, V) : 0, g: R(-gira, gira), o: R(...alfa), i: img(cor) };
+    },
+    passo(p, t, w, h) {
+      p.y += p.v * t; p.f += p.r * t; p.x += cos(p.f) * p.b * t; p.a += p.g * t;
+      if (sobe ? p.y < -p.s : p.y > h + p.s) { p.y = sobe ? h + p.s : -p.s; p.x = R(0, w); }
+      if (p.x < -p.s) p.x = w + p.s; else if (p.x > w + p.s) p.x = -p.s;
+    },
+    pinta(c, p) { por(c, p.i, p.x, p.y, p.s, p.a + (gira ? 0 : sin(p.f) * .18), p.o, vira ? max(.15, Math.abs(cos(p.f * vira))) : 1); },
+  };
+}
+const bolha = cor => carimbo('bolha' + cor, 96, (x, r) => {
+  r -= 3;
+  const g = x.createRadialGradient(-r * .2, -r * .25, r * .2, 0, 0, r);
+  g.addColorStop(0, rgba(cor, .03)); g.addColorStop(.72, rgba(cor, .12)); g.addColorStop(1, rgba(cor, .62));
+  x.fillStyle = g; x.beginPath(); x.arc(0, 0, r, 0, V); x.fill();
+  x.strokeStyle = rgba(cor, .9); x.lineWidth = 2; x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, r * .74, V * .54, V * .68); x.stroke();
+  x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.arc(r * .42, r * .45, r * .08, 0, V); x.fill();
+});
+const floco = (cor, n) => carimbo('floco' + n + cor, 72, (x, r) => {
+  x.strokeStyle = cor; x.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    x.rotate(V / 6); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -r + 4);
+    for (const d of n ? [.42, .68] : [.55]) { const k = r * (n ? .22 : .32); x.moveTo(-k, -r * d - k); x.lineTo(0, -r * d); x.lineTo(k, -r * d - k); }
+    x.stroke();
+  }
+});
+const petala = cor => carimbo('petala' + cor, 48, (x, r) => {
+  const g = x.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#fff'); g.addColorStop(.45, cor); g.addColorStop(1, cor);
+  x.fillStyle = g; x.beginPath(); x.moveTo(0, r * .9); x.bezierCurveTo(-r, r * .2, -r * .7, -r * .8, -r * .12, -r * .8);
+  x.lineTo(0, -r * .55); x.lineTo(r * .12, -r * .8); x.bezierCurveTo(r * .7, -r * .8, r, r * .2, 0, r * .9); x.fill();
+});
+const folha = cor => carimbo('folha' + cor, 56, (x, r) => {
+  x.fillStyle = cor; x.beginPath(); x.moveTo(0, -r * .9); x.quadraticCurveTo(r * .85, -r * .1, 0, r * .7); x.quadraticCurveTo(-r * .85, -r * .1, 0, -r * .9); x.fill();
+  x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -r * .7); x.lineTo(0, r * .95);
+  for (const y of [-.25, .05, .35]) { x.moveTo(-r * .3, r * (y - .2)); x.lineTo(0, r * y); x.lineTo(r * .3, r * (y - .2)); }
+  x.stroke();
+});
+const coracao = cor => carimbo('coracao' + cor, 56, (x, r) => {
+  x.fillStyle = cor; x.beginPath(); x.moveTo(0, r * .8); x.bezierCurveTo(-r * 1.3, -r * .15, -r * .65, -r, 0, -r * .35);
+  x.bezierCurveTo(r * .65, -r, r * 1.3, -r * .15, 0, r * .8); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.65)'; x.lineWidth = 3; x.beginPath(); x.arc(-r * .38, -r * .22, r * .24, V * .5, V * .72); x.stroke();
+});
+const nota = (cor, n) => carimbo('nota' + n + cor, 64, (x, r) => {
+  x.fillStyle = x.strokeStyle = cor; x.lineWidth = 4;
+  const cabeca = (a, b) => { x.beginPath(); x.ellipse(a, b, r * .26, r * .19, -.4, 0, V); x.fill(); };
+  if (n) { cabeca(-r * .45, r * .6); cabeca(r * .35, r * .42); x.beginPath(); x.moveTo(-r * .22, r * .55); x.lineTo(-r * .22, -r * .5); x.lineTo(r * .58, -r * .7); x.lineTo(r * .58, r * .38); x.stroke();
+    x.lineWidth = 8; x.beginPath(); x.moveTo(-r * .2, -r * .46); x.lineTo(r * .56, -r * .65); x.stroke(); }
+  else { cabeca(-r * .15, r * .6); x.beginPath(); x.moveTo(r * .08, r * .55); x.lineTo(r * .08, -r * .8); x.quadraticCurveTo(r * .2, -r * .3, r * .55, -r * .15); x.stroke(); }
+});
+const balao = cor => carimbo('balao' + cor, 96, (x, r) => {
+  const g = x.createRadialGradient(-r * .2, -r * .5, 2, 0, -r * .25, r * .7); g.addColorStop(0, '#fff'); g.addColorStop(.25, cor); g.addColorStop(1, cor);
+  x.fillStyle = g; x.beginPath(); x.ellipse(0, -r * .32, r * .46, r * .58, 0, 0, V); x.fill();
+  x.beginPath(); x.moveTo(0, r * .24); x.lineTo(-r * .1, r * .36); x.lineTo(r * .1, r * .36); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.6)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(0, r * .36); x.bezierCurveTo(r * .2, r * .55, -r * .2, r * .7, 0, r * .97); x.stroke();
+});
+const papel = (cor, n) => carimbo('papel' + n + cor, 24, (x, r) => {
+  x.fillStyle = cor; if (n) { x.beginPath(); x.arc(0, 0, r * .6, 0, V); x.fill(); } else x.fillRect(-r * .8, -r * .4, r * 1.6, r * .8);
+});
+const pena = cor => carimbo('pena' + cor, 80, (x, r) => {
+  x.fillStyle = rgba(cor, .85); x.beginPath(); x.moveTo(0, -r * .95); x.bezierCurveTo(r * .5, -r * .5, r * .38, r * .35, 0, r * .55); x.bezierCurveTo(-r * .38, r * .35, -r * .5, -r * .5, 0, -r * .95); x.fill();
+  x.strokeStyle = 'rgba(30,50,90,.35)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(0, -r * .8); x.lineTo(0, r * .95);
+  for (let k = -.5; k < .5; k += .2) { x.moveTo(-r * .27, r * (k - .16)); x.lineTo(0, r * k); x.lineTo(r * .27, r * (k - .16)); }
+  x.stroke();
+});
+const peixe = cor => carimbo('peixe' + cor, 72, (x, r) => {
+  x.fillStyle = cor; x.beginPath(); x.ellipse(r * .12, 0, r * .62, r * .34, 0, 0, V); x.fill();
+  x.beginPath(); x.moveTo(-r * .4, 0); x.lineTo(-r * .92, -r * .4); x.lineTo(-r * .75, 0); x.lineTo(-r * .92, r * .4); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.45)'; x.beginPath(); x.ellipse(r * .12, r * .13, r * .45, r * .12, 0, 0, V); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(r * .46, -r * .07, r * .1, 0, V); x.fill();
+  x.fillStyle = '#10182c'; x.beginPath(); x.arc(r * .48, -r * .07, r * .055, 0, V); x.fill();
+});
+
+const morcego = cor => carimbo('morcego' + cor, 72, (x, r) => {
+  x.fillStyle = cor; x.beginPath(); x.moveTo(0, -r * .12);
+  for (const d of [1, -1]) { x.moveTo(0, -r * .2); x.quadraticCurveTo(d * r * .45, -r * .75, d * r * .97, -r * .42); x.quadraticCurveTo(d * r * .72, -r * .16, d * r * .74, r * .16); x.quadraticCurveTo(d * r * .5, -r * .08, d * r * .36, r * .22); x.quadraticCurveTo(d * r * .2, r * .04, 0, r * .42); }
+  x.fill(); x.beginPath(); x.arc(0, -r * .2, r * .17, 0, V); x.fill();
+  x.beginPath(); for (const d of [1, -1]) { x.moveTo(d * r * .02, -r * .3); x.lineTo(d * r * .15, -r * .55); x.lineTo(d * r * .17, -r * .2); } x.fill();
+  x.fillStyle = '#ffd23f'; for (const d of [1, -1]) { x.beginPath(); x.arc(d * r * .07, -r * .21, r * .035, 0, V); x.fill(); }
+});
+const abobora = cor => carimbo('abobora' + cor, 72, (x, r) => {
+  x.fillStyle = '#4e8f3a'; x.fillRect(-r * .07, -r * .82, r * .16, r * .3);
+  x.strokeStyle = 'rgba(90,35,0,.5)'; x.lineWidth = 2;
+  for (const k of [-.42, .42, 0]) { x.fillStyle = cor; x.beginPath(); x.ellipse(r * k, r * .1, r * (k ? .42 : .36), r * .66, 0, 0, V); x.fill(); x.stroke(); }
+  x.fillStyle = '#ffe46b'; for (const d of [1, -1]) { x.beginPath(); x.moveTo(d * r * .18, r * .02); x.lineTo(d * r * .52, r * .02); x.lineTo(d * r * .36, -r * .28); x.fill(); }
+  x.beginPath(); x.moveTo(-r * .55, r * .24); x.lineTo(-r * .2, r * .32); x.lineTo(-r * .1, r * .24); x.lineTo(r * .1, r * .33); x.lineTo(r * .22, r * .24); x.lineTo(r * .55, r * .24); x.quadraticCurveTo(0, r * .82, -r * .55, r * .24); x.fill();
+});
+const ovo = (cor, n) => carimbo('ovo' + n + cor, 64, (x, r) => {
+  x.beginPath(); x.moveTo(0, -r * .9); x.bezierCurveTo(r * .55, -r * .9, r * .72, 0, r * .66, r * .3); x.bezierCurveTo(r * .56, r, -r * .56, r, -r * .66, r * .3); x.bezierCurveTo(-r * .72, 0, -r * .55, -r * .9, 0, -r * .9);
+  x.fillStyle = cor; x.fill(); x.save(); x.clip(); x.strokeStyle = x.fillStyle = 'rgba(255,255,255,.92)'; x.lineWidth = 5;
+  if (n) for (const y of [-.32, .38]) { x.beginPath(); for (let k = -4; k <= 4; k++) x.lineTo(k * r * .22, r * (y + (k & 1 ? .11 : -.11))); x.stroke(); }
+  else for (const [a, b] of [[-.3, -.3], [.3, -.38], [0, .04], [-.42, .3], [.42, .26], [-.05, .56]]) { x.beginPath(); x.arc(r * a, r * b, r * .11, 0, V); x.fill(); }
+  x.restore(); x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.ellipse(-r * .28, -r * .42, r * .1, r * .2, .4, 0, V); x.fill();
+});
+const COLORIDO = ['#ff5d73', '#ffd166', '#5de0a5', '#58b8ff', '#c08cff', '#ff9ee5'];
+const varia = lista => cor => cor ? [cor] : lista;
+const lista = {};
+const efeito = (id, nome, e) => { lista[id] = { nome, ...e }; };
+
+efeito('bolhas', 'Bolhas', flutua({ qtd: 26, tam: [10, 58], vel: [16, 46], sobe: 1, balanco: 16, img: c => bolha(c || '#a8e4ff') }));
+efeito('neve', 'Neve', flutua({ qtd: 60, tam: [7, 26], vel: [18, 48], gira: .7, img: c => floco(c || '#ffffff', Math.random() < .5) }));
+efeito('fogo', 'Fogo', {
+  qtd: 90, soma: 1,
+  cria(w, h, cor) { const p = { cor }; this.nasce(p, w, h); p.l = R(0, p.d); p.y -= p.v * p.l; return p; },
+  nasce(p, w, h) { Object.assign(p, { x: R(-20, w + 20), y: h + R(0, 24), v: R(40, 130), d: R(.9, 2.3), l: 0, s: R(50, 130), f: R(0, V), i: brilho(p.cor || um(['#ff4d12', '#ff7a1a', '#ffb02e'])), q: Math.random() < .3 }); if (p.q) { p.s = R(5, 11); p.d *= 2.4; } },
+  passo(p, t, w, h) { p.l += t; p.y -= p.v * t; p.x += sin(p.f + p.l * 4) * 22 * t; if (p.l > p.d) this.nasce(p, w, h); },
+  pinta(c, p) { const k = 1 - p.l / p.d; por(c, p.i, p.x, p.y, p.q ? p.s : p.s * (.35 + k * .65), 0, p.q ? k : k * .5 * min(1, p.l * 5)); },
+});
+efeito('fogos', 'Fogos de artifício', {
+  qtd: 5, soma: 1,
+  cria(w, h, cor) { const p = { cor }; this.nasce(p, w, h); p.l = R(-2.5, .5); return p; },
+  nasce(p, w, h) { const n = floor(R(26, 44)), c = p.cor || um(COLORIDO); Object.assign(p, { x: R(w * .08, w * .92), y: R(h * .1, h * .55), h, l: R(-1.6, 0), r: R(.55, 1) * min(150, max(34, h * .3)), i: brilho(c), g: Array.from({ length: n }, (_, k) => [k / n * V, R(.45, 1)]) }); },
+  passo(p, t, w, h) { p.l += t; if (p.l > 2.6) this.nasce(p, w, h); },
+  pinta(c, p) {
+    if (p.l < 0) return;
+    if (p.l < .7) { const k = p.l / .7, y = p.h + (p.y - p.h) * (1 - (1 - k) ** 2); for (let i = 0; i < 5; i++) por(c, p.i, p.x, y + i * 7, 9 - i, 0, .8 - i * .15); return; }
+    const t = (p.l - .7) / 1.9, d = 1 - (1 - t) ** 3;
+    for (const [a, v] of p.g) for (let j = 0; j < 3; j++) { const e = max(0, d - j * .05) * p.r * v; por(c, p.i, p.x + cos(a) * e, p.y + sin(a) * e + t * t * 46, 11 - j * 3, 0, (1 - t) * (1 - j * .3)); }
+  },
+});
+efeito('raizes', 'Raízes', {
+  qtd: 1, quadro: 1,
+  cria(w, h, cor) { const p = { cor }; this.nasce(p, w, h); return p; },
+  nasce(p, w, h) {
+    p.l = 0; p.s = []; const passo = max(4, min(w, h) / 60);
+    const cresce = (x, y, a, g, t0, n) => {
+      for (let i = 0; i < n; i++) {
+        const nx = x + cos(a) * passo, ny = y + sin(a) * passo; p.s.push([x, y, nx, ny, g, t0 + i]); x = nx; y = ny; a += R(-.32, .32); g *= .975;
+        if (g > .9 && Math.random() < .13) cresce(x, y, a + um([-1, 1]) * R(.4, 1), g * .62, t0 + i, floor((n - i) * .75));
+      }
+    };
+    const g = max(2, min(w, h) / 110);
+    for (const [x, y, a] of [[0, h, -.7], [w, h, -2.4], [0, 0, .7], [w, 0, 2.4], [w * .33, h, -1.3], [w * .7, 0, 1.8]]) cresce(x, y, a, g, R(0, 12), 52);
+    p.f = max(...p.s.map(s => s[5]));
+  },
+  passo(p, t, w, h) { p.l += t * 9; if (p.l > p.f + 190) this.nasce(p, w, h); },
+  pinta(c, p) {
+    const some = min(1, max(0, (p.f + 190 - p.l) / 40)); c.strokeStyle = p.cor || '#7fcf8a'; c.lineCap = 'round';
+    for (const [x, y, a, b, g, t] of p.s) { const k = min(1, p.l - t); if (k <= 0) continue; c.globalAlpha = .75 * some; c.lineWidth = g; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (a - x) * k, y + (b - y) * k); c.stroke(); }
+  },
+});
+efeito('petalas', 'Pétalas', flutua({ qtd: 34, tam: [11, 24], vel: [22, 50], balanco: 34, gira: 1.2, vira: 1.3, img: c => petala(c || um(['#ffb7d5', '#ff9cc4', '#ffd0e4'])) }));
+efeito('folhas', 'Folhas', flutua({ qtd: 26, tam: [16, 34], vel: [22, 48], balanco: 42, gira: 1.1, vira: 1.1, img: c => folha(c || um(['#e8893c', '#d9572f', '#f0b13d', '#a7b84a'])) }));
+efeito('coracoes', 'Corações', flutua({ qtd: 24, tam: [11, 32], vel: [18, 42], sobe: 1, img: c => coracao(c || um(['#ff5d7d', '#ff8fab', '#e63960'])) }));
+efeito('notas', 'Notas musicais', flutua({ qtd: 26, tam: [18, 40], vel: [16, 40], sobe: 1, balanco: 26, img: c => nota(c || um(['#7fe3ff', '#ffffff', '#a9c8ff']), Math.random() < .5) }));
+efeito('baloes', 'Balões', flutua({ qtd: 13, tam: [44, 92], vel: [18, 38], sobe: 1, balanco: 14, alfa: [.7, .95], img: c => balao(c || um(COLORIDO)) }));
+efeito('confete', 'Confete', flutua({ qtd: 70, tam: [8, 15], vel: [36, 90], balanco: 30, gira: 3, vira: 2.6, img: c => papel(c || um(COLORIDO), Math.random() < .3) }));
+efeito('penas', 'Penas', flutua({ qtd: 15, tam: [30, 60], vel: [14, 30], balanco: 46, gira: .5, img: c => pena(c || '#ffffff') }));
+efeito('faiscas', 'Faíscas', { ...flutua({ qtd: 46, tam: [5, 13], vel: [30, 90], sobe: 1, balanco: 36, img: c => brilho(c || um(['#ffb347', '#ff7a1a', '#ffe08a'])) }), soma: 1 });
+efeito('halloween', 'Halloween', flutua({ qtd: 20, tam: [26, 60], vel: [14, 34], sobe: 1, balanco: 60, img: c => Math.random() < .6 ? morcego(c || '#a678e8') : abobora(c || '#f5821f') }));
+efeito('ovos', 'Ovos de Páscoa', flutua({ qtd: 24, tam: [20, 42], vel: [18, 40], balanco: 24, gira: .6, img: c => ovo(c || um(['#ff9ec7', '#8fd3ff', '#ffd76a', '#a5e6a0', '#c9a5ff']), Math.random() < .5) }));
+efeito('bandeirinhas', 'Bandeirinhas', {
+  qtd: 4, fixo: 1,
+  cria: (w, h, cor, k) => ({ k, w, h, f: R(0, V), s: max(17, min(w, h) / 24), c: Array.from({ length: 90 }, () => cor || um(COLORIDO)) }),
+  passo(p, t) { p.f += t * .9; },
+  pinta(c, p) {
+    const y0 = p.h * (.02 + p.k * .27), queda = p.h * .075, l = p.w / (p.k % 2 ? 2 : 3), y = x => y0 + queda * sin(Math.PI * ((x % l) / l)) + sin(p.f + x / 130) * 2.5;
+    c.globalAlpha = .8; c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1.2; c.beginPath(); for (let x = 0; x <= p.w; x += 8) x ? c.lineTo(x, y(x)) : c.moveTo(x, y(x)); c.stroke();
+    for (let x = p.s * .4, i = 0; x < p.w; x += p.s * 1.35, i++) { const a = y(x), b = p.s * 1.2, m = sin(p.f * 1.6 + i) * p.s * .08; c.fillStyle = p.c[i % 90]; c.beginPath(); c.moveTo(x, a); c.lineTo(x + p.s, y(x + p.s)); c.lineTo(x + p.s + m, a + b); c.lineTo(x + p.s / 2 + m, a + b * .68); c.lineTo(x + m, a + b); c.fill(); }
+  },
+});
+efeito('chuva', 'Chuva', {
+  qtd: 90,
+  cria: (w, h, cor) => ({ x: R(0, w * 1.1), y: R(-h, h), v: R(420, 760), t: R(9, 22), o: R(.25, .7), cor: cor || '#a9d8ff' }),
+  passo(p, t, w, h) { p.y += p.v * t; p.x -= p.v * .12 * t; if (p.y > h) { p.y = -p.t; p.x = R(0, w * 1.1); } },
+  pinta(c, p) { c.globalAlpha = p.o; c.strokeStyle = p.cor; c.lineWidth = 1.4; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + p.t * .12, p.y - p.t); c.stroke(); },
+});
+efeito('estrelas', 'Estrelas', {
+  qtd: 80, soma: 1,
+  cria: (w, h, cor) => ({ x: R(0, w), y: R(0, h), s: R(4, 13), f: R(0, V), r: R(.6, 2), i: brilho(cor || um(['#ffffff', '#bfe0ff', '#ffe9b8'])), cad: Math.random() < .05, k: R(0, 8) }),
+  passo(p, t, w, h) { p.f += p.r * t; if (p.cad && (p.k += t) > 9) { p.k = 0; p.x = R(w * .2, w); p.y = R(0, h * .45); } },
+  pinta(c, p) { if (!p.cad) return por(c, p.i, p.x, p.y, p.s, 0, .35 + .6 * (sin(p.f) * .5 + .5)); if (p.k < 1) for (let j = 0; j < 14; j++) por(c, p.i, p.x - p.k * 260 + j * 6, p.y + p.k * 110 - j * 2.5, 11 - j * .6, 0, sin(p.k * Math.PI) * (1 - j / 14)); },
+});
+efeito('galaxia', 'Galáxia', {
+  qtd: 210, soma: 1,
+  cria: (w, h, cor) => { const d = Math.random() ** .7, b = floor(R(0, 3)); return { d, a: b * V / 3 + d * 4.2 + R(-.38, .38), s: R(3, 9) * (1.3 - d * .5), i: brilho(cor || (d < .25 ? '#ffe3b0' : um(['#8fb8ff', '#c79bff', '#ff9fdc']))), w, h }; },
+  passo(p, t) { p.a += t * .1 * (1.4 - p.d); },
+  pinta(c, p) { const r = max(p.w, p.h) * .52 * p.d; por(c, p.i, p.w / 2 + cos(p.a) * r, p.h / 2 + sin(p.a) * r * .55, p.s, 0, .85 - p.d * .35); },
+});
+efeito('vagalumes', 'Vaga-lumes', {
+  qtd: 34, soma: 1,
+  cria: (w, h, cor) => ({ x: R(0, w), y: R(0, h), a: R(0, V), v: R(10, 30), f: R(0, V), r: R(.7, 1.8), s: R(12, 26), i: brilho(cor || '#d9ff66') }),
+  passo(p, t, w, h) { p.a += R(-2, 2) * t; p.f += p.r * t; p.x = (p.x + cos(p.a) * p.v * t + w) % w; p.y = (p.y + sin(p.a) * p.v * t + h) % h; },
+  pinta(c, p) { por(c, p.i, p.x, p.y, p.s, 0, max(0, sin(p.f)) * .95); },
+});
+efeito('ondas', 'Ondas', {
+  qtd: 4, fixo: 1, n: 0,
+  cria: (w, h, cor, k) => ({ k, f: R(0, V), w, h, cor: cor || ['#2f8fe8', '#37b6f0', '#67d4ff', '#b8efff'][k % 4] }),
+  passo(p, t) { p.f += t * (.35 + p.k * .16); },
+  pinta(c, p) { const y0 = p.h * (.7 + p.k * .075), a = p.h * .032; c.globalAlpha = .3; c.fillStyle = p.cor; c.beginPath(); c.moveTo(0, p.h); for (let x = 0; x <= p.w + 12; x += 12) c.lineTo(x, y0 + sin(x / p.w * (7 + p.k * 2) + p.f) * a + sin(x / p.w * 15 - p.f * 1.4) * a * .4); c.lineTo(p.w + 12, p.h); c.fill(); },
+});
+efeito('aurora', 'Aurora', {
+  qtd: 7, fixo: 1, soma: 1,
+  cria: (w, h, cor, k) => ({ k, w, h, f: R(0, V), i: mancha(cor || ['#35e0a1', '#3bc4ff', '#9b6bff'][k % 3]) }),
+  passo(p, t) { p.f += t * .3; },
+  pinta(c, p) { c.globalAlpha = .55; const x = p.w * (.05 + p.k * .15) + sin(p.f) * p.w * .07; c.save(); c.translate(x, p.h * .28 + cos(p.f * .8) * p.h * .06); c.rotate(.25 + sin(p.f * .6) * .12); c.drawImage(p.i, -p.w * .1, -p.h * .5, p.w * .2, p.h); c.restore(); },
+});
+efeito('nevoa', 'Névoa', {
+  qtd: 12, fixo: 1,
+  cria: (w, h, cor) => ({ x: R(0, w), y: R(h * .25, h), s: R(.4, .8) * max(w, h), v: R(8, 24) * um([-1, 1]), o: R(.16, .34), i: mancha(cor || '#cfe2f5') }),
+  passo(p, t, w) { p.x += p.v * t; if (p.x < -p.s / 2) p.x = w + p.s / 2; if (p.x > w + p.s / 2) p.x = -p.s / 2; },
+  pinta(c, p) { c.globalAlpha = p.o; c.drawImage(p.i, p.x - p.s / 2, p.y - p.s / 4, p.s, p.s / 2); },
+});
+efeito('codigo', 'Código', {
+  qtd: 34,
+  cria: (w, h, cor) => ({ x: floor(R(0, w) / 16) * 16, y: R(-h * .4, h * 1.2), v: R(40, 120), n: floor(R(7, 18)), s: R(10, 15), z: floor(R(0, 99)), cor: cor || '#4ddcff' }),
+  passo(p, t, w, h) { p.y += p.v * t; if (p.y - p.n * p.s > h) { p.y = 0; p.x = floor(R(0, w) / 16) * 16; } },
+  pinta(c, p) { c.fillStyle = p.cor; c.font = `600 ${p.s}px Consolas,monospace`; const b = floor(p.y / p.s); for (let j = 0; j < p.n; j++) { c.globalAlpha = (1 - j / p.n) * .8; c.fillText(((b - j) * 7 + p.z) * 13 % 5 & 1 ? '1' : '0', p.x, (b - j) * p.s); } },
+});
+efeito('peixes', 'Peixes', {
+  qtd: 14,
+  cria: (w, h, cor) => { const s = R(22, 58); return { x: R(0, w), y: R(h * .05, h * .95), s, d: um([-1, 1]), v: R(16, 46), f: R(0, V), i: peixe(cor || um(['#ff9d4d', '#58b8ff', '#ffd166', '#ff7f9f', '#5de0c0'])) }; },
+  passo(p, t, w, h) { p.f += t * 3; p.x += p.d * p.v * t; p.y += sin(p.f * .4) * 7 * t; if (p.x < -p.s || p.x > w + p.s) { p.d = p.x < 0 ? 1 : -1; p.y = R(h * .05, h * .95); } },
+  pinta(c, p) { c.globalAlpha = .85; c.save(); c.translate(p.x, p.y); c.scale(p.d, 1); c.rotate(sin(p.f) * .07); c.drawImage(p.i, -p.s / 2, -p.s / 2, p.s, p.s); c.restore(); },
+});
+efeito('constelacao', 'Constelação', {
+  qtd: 46,
+  cria: (w, h, cor) => { const a = R(0, V), v = R(6, 18); return { x: R(0, w), y: R(0, h), vx: cos(a) * v, vy: sin(a) * v, cor: cor || '#a8dcff' }; },
+  passo(p, t, w, h) { p.x += p.vx * t; p.y += p.vy * t; if (p.x < 0 || p.x > w) { p.vx *= -1; p.x = max(0, min(w, p.x)); } if (p.y < 0 || p.y > h) { p.vy *= -1; p.y = max(0, min(h, p.y)); } },
+  tudo(c, l, w, h) {
+    const lim = min(140, max(w, h) * .2); c.lineWidth = 1;
+    for (let i = 0; i < l.length; i++) { const p = l[i]; c.strokeStyle = c.fillStyle = p.cor; c.globalAlpha = .9; c.beginPath(); c.arc(p.x, p.y, 2, 0, V); c.fill();
+      for (let j = i + 1; j < l.length; j++) { const d = Math.hypot(p.x - l[j].x, p.y - l[j].y); if (d < lim) { c.globalAlpha = (1 - d / lim) * .6; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(l[j].x, l[j].y); c.stroke(); } } }
+  },
+});
+// sem clarões na tela inteira: piscar forte faz mal para quem tem epilepsia fotossensível
+efeito('raios', 'Raios', {
+  qtd: 3, soma: 1,
+  cria(w, h, cor) { const p = { cor: cor || '#9fd0ff' }; this.nasce(p, w, h); p.l = R(-3, .4); return p; },
+  nasce(p, w, h) { let x = R(w * .1, w * .9), y = 0; p.l = R(-4, -1); p.s = [[x, y]]; p.r = []; const fim = h * R(.45, .85); while (y < fim) { x += R(-1, 1) * h * .045; y += R(.4, 1) * h * .05; p.s.push([x, y]); if (Math.random() < .28) { let a = x, b = y; const r = [[a, b]], d = um([-1, 1]); for (let i = 0; i < 5; i++) { a += d * R(.2, 1) * h * .035; b += R(.3, 1) * h * .03; r.push([a, b]); } p.r.push(r); } } },
+  passo(p, t, w, h) { p.l += t; if (p.l > 1.5) this.nasce(p, w, h); },
+  pinta(c, p) { if (p.l < 0) return; const k = min(1, p.l * 5) * (1 - p.l / 1.5); c.lineJoin = 'round'; for (const [l, g] of [[p.s, 1], ...p.r.map(r => [r, .55])]) for (const [e, a, cor] of [[9, .22, p.cor], [2, .9, '#ffffff']]) { c.globalAlpha = k * a * g; c.strokeStyle = cor; c.lineWidth = e * g; c.beginPath(); l.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } },
+});
+
+function povoar(e, w, h, cor, quanto) {
+  const area = e.quadro || e.fixo ? 1 : max(.12, min(1.5, w * h / 900000)), n = max(1, Math.round(e.qtd * (e.quadro || e.fixo ? 1 : area * quanto)));
+  return Array.from({ length: n }, (_, k) => e.cria(w, h, cor, k));
+}
+function pintar(e, c, l, w, h) {
+  c.globalCompositeOperation = e.soma ? 'lighter' : 'source-over';
+  if (e.tudo) e.tudo(c, l, w, h); else for (const p of l) e.pinta(c, p, w, h);
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+}
+
+/** Miniatura parada de um efeito, para a escolha. */
+function miniatura(tela, id) {
+  const e = lista[id], c = tela.getContext('2d'), k = 2.1, w = tela.width * k / 2, h = tela.height * k / 2;
+  c.scale(2 / k, 2 / k);
+  const l = povoar(e, w, h, null, 2.6);
+  for (let i = 0; i < (e.quadro ? 300 : 40); i++) for (const p of l) e.passo(p, .05, w, h);
+  if (id === 'fogos') l.forEach((p, i) => { p.l = 1.1 + i * .12; p.r = 42; p.x = w * (.2 + i * .15); p.y = h * (.3 + i % 2 * .32); });
+  if (id === 'raios') l.forEach(p => { p.l = .3; });
+  pintar(e, c, l, w, h);
+}
+
+let tela, c, atual, particulas = [], w = 0, h = 0, opc = {}, quadro = 0, antes = 0;
+const parado = matchMedia('(prefers-reduced-motion: reduce)');
+function medir() {
+  if (!tela) return;
+  w = innerWidth; h = innerHeight; const d = min(devicePixelRatio || 1, 1.5);
+  tela.width = w * d; tela.height = h * d; c.setTransform(d, 0, 0, d, 0, 0); recriar();
+}
+function recriar() {
+  if (carimbos.size > 160) carimbos = new Map();
+  particulas = atual ? povoar(atual, w, h, opc.cor, opc.quanto) : [];
+  if (atual?.quadro && parado.matches) for (let i = 0; i < 300; i++) for (const p of particulas) atual.passo(p, .05, w, h);
+  c.clearRect(0, 0, w, h); if (atual) pintar(atual, c, particulas, w, h);
+}
+function girar(t) {
+  quadro = 0;
+  if (!atual || document.hidden || parado.matches || api.pausado) return;
+  quadro = requestAnimationFrame(girar);
+  if (w !== innerWidth || h !== innerHeight) medir();      // nem todo aparelho avisa que a tela mudou de tamanho
+  if (t - antes < 31) return;                       // 30 quadros por segundo bastam e gastam a metade
+  const dt = min(.1, (t - antes) / 1000) * opc.vel; antes = t;
+  for (const p of particulas) atual.passo(p, dt, w, h);
+  c.clearRect(0, 0, w, h); pintar(atual, c, particulas, w, h);
+}
+const ligar = () => { if (!quadro) quadro = requestAnimationFrame(girar); };
+const api = {
+  lista, miniatura, pausado: false,
+  usar(id, { cor = null, quanto = 1, vel = 1, forca = .8 } = {}) {
+    if (!tela) {
+      tela = document.createElement('canvas'); tela.id = 'm-efeito'; tela.setAttribute('aria-hidden', 'true'); document.body.append(tela);
+      c = tela.getContext('2d'); let espera; addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(medir, 120); });
+      document.addEventListener('visibilitychange', ligar); parado.addEventListener('change', ligar);
+    }
+    const novo = lista[id] || null, mudou = novo !== atual || cor !== opc.cor || quanto !== opc.quanto;
+    atual = novo; opc = { cor, quanto, vel }; tela.style.opacity = forca;
+    if (!w) medir(); else if (mudou) recriar();
+    ligar();
+  },
+  pausar(sim) { api.pausado = sim; ligar(); },
+};
+return api;
+})();
+</script>
+<script>/* Aba Personalização: cores, imagens e efeito, aplicados na hora e guardados sozinhos. */
+(() => {
+const PC = !window.melodixGuarda;
+const AREAS = { fundo: 'Fundo do app', entrada: 'Entrada dos arquivos', partitura: 'Painel Partitura', resultado: 'Painel Resultado', piano: 'Ver no piano', ...window.melodixNomes };
+const Toque = matchMedia('(pointer:coarse)').matches ? 'Toque' : 'Clique', copia = o => JSON.parse(JSON.stringify(o));
+const CORES = { fundo: 'Fundo', painel: 'Painéis', linha: 'Contorno', botao: 'Botões', azul: 'Detalhes', texto: 'Texto' };
+const ESTILOS = {
+  Oceano: ['#0b1a33', '#12294d', '#3f8fe0', '#1a7ef0', '#8fe6ff', '#f3f9ff', 'bolhas'],
+  Clássico: ['#1a1130', '#271a47', '#523d86', '#7a48f0', '#a8dcff', '#f6f2ff', 'estrelas'],
+  Sakura: ['#3a1830', '#532443', '#e889b5', '#d6458a', '#ffc4de', '#fff4f9', 'petalas'],
+  Brasa: ['#1f0f0c', '#351a14', '#c85a2b', '#d9481f', '#ffc169', '#fff6ee', 'fogo'],
+  Floresta: ['#10231a', '#1b3627', '#5c9a68', '#2f8a52', '#c6ee9a', '#f4fcf0', 'raizes'],
+  Festa: ['#14122e', '#231f4b', '#7f74e0', '#e0428f', '#ffd75e', '#fbf9ff', 'fogos'],
+  Grafite: ['#121417', '#1e2227', '#59636f', '#3f7fd0', '#a9d4ff', '#f5f7fa', 'constelacao'],
+  Nuvem: ['#dcecfa', '#ffffff', '#7fb2e0', '#1f6fd0', '#1b5fae', '#12263d', 'penas'],
+};
+const DATAS = {
+  'Ano Novo': ['#0d0f22', '#1a1d3b', '#d9b65a', '#b8860f', '#ffe08a', '#fffbee', 'fogos'],
+  Verão: ['#0a3a4a', '#0f5063', '#ffc44d', '#e8652d', '#ffe27a', '#f4feff', 'ondas'],
+  Carnaval: ['#1d0f3a', '#33195e', '#ffcf3f', '#d6267e', '#5ff0c8', '#fff8ff', 'confete'],
+  Páscoa: ['#2d2350', '#45377a', '#ffb3d6', '#a05ae0', '#ffe48a', '#fdf9ff', 'ovos'],
+  Outono: ['#2a1710', '#43261a', '#d98a3d', '#b5521f', '#ffc978', '#fff7ec', 'folhas'],
+  Namorados: ['#360f1e', '#54182f', '#f07f9c', '#d62850', '#ffc2d0', '#fff3f6', 'coracoes'],
+  'São João': ['#121b45', '#1f2c66', '#ff9a3d', '#cf3b2a', '#ffd84f', '#fff9ec', 'bandeirinhas'],
+  Inverno: ['#12283b', '#1d3e58', '#9fd2ee', '#2f7fb5', '#c9f0ff', '#f5fcff', 'neve'],
+  Primavera: ['#16341f', '#23502f', '#f2a0c8', '#c9427f', '#ffe08f', '#f8fff4', 'petalas'],
+  Halloween: ['#170d22', '#291839', '#f5821f', '#c9560c', '#ffc05a', '#fff5ea', 'halloween'],
+  Natal: ['#0f2a20', '#173c2e', '#d0a545', '#c8303c', '#ffd98a', '#fffaf0', 'neve'],
+  'Dia das Crianças': ['#122a52', '#1d3f75', '#ffcf4a', '#e0483e', '#7fe0ff', '#f8fcff', 'baloes'],
+};
+// as favoritas da lista de músicas no jogo: cada emoji já traz a cor da borda
+const FAVORITAS = { '❤️': '#ff4d5e', '🧡': '#ff9a3d', '💛': '#ffd84f', '💚': '#4fd06a', '💙': '#4aa8ff', '💜': '#b57bff', '🖤': '#6b7280', '🤍': '#ffffff', '💖': '#ff5fb0', '⭐': '#ffc93c', '🌟': '#ffe066', '✨': '#ffeb99', '🔥': '#ff6a2b', '⚡': '#ffe21f', '☀️': '#ffb52e', '🌙': '#ffe9a8', '❄️': '#9fdcff', '💧': '#4fb4ff', '🌊': '#2f8fe0', '🍀': '#3fbf5f', '🌸': '#ff9ccb', '🌹': '#e02b45', '🌻': '#ffb81f', '🦋': '#3f9dff', '🍓': '#ff3f55', '🎄': '#2fa85a', '🎀': '#ff6fa8', '👑': '#f5c02e', '💎': '#6fd8ff', '🎵': '#8fa8ff' };
+const BORDAS = ['#ff4d5e', '#ff7a45', '#ffa53d', '#ffd84f', '#c6f04a', '#4fd06a', '#2fd6b0', '#4fe3ff', '#4aa8ff', '#5b6cff', '#b57bff', '#ff5fd0', '#ff9ccb', '#c98a5a', '#ffffff', '#9aa6b8', '#5a6372', '#000000'];
+const vazia = forca => ({ img: null, v: 0, forca, x: 50, y: 50, modo: 'cover', borda: null, claro: 128, escuro: 128 });
+const BASE = {
+  cores: Object.fromEntries(Object.keys(CORES).map((k, i) => [k, ESTILOS.Oceano[i]])),
+  areas: Object.fromEntries(Object.keys(AREAS).map(k => [k, vazia({ fundo: 45, entrada: 90, piano: 70 }[k] || 85)])),
+  efeito: { id: 'bolhas', cor: null, quanto: 100, vel: 100, forca: 80 },
+  ...((AREAS.historico || PC) && { favorita: { emoji: '❤️', borda: null } }),
+  visto: false,                                   // já dispensou as boas-vindas
+};
+
+// onde fica guardado; no celular é outro lugar com as mesmas funções (web/pagina.html)
+const pedir = async (u, o = {}) => { const r = await fetch(u, { ...o, headers: { 'X-Melodix': '1' } }); if (!r.ok) throw Object.assign(new Error(), { status: r.status }); return r; };
+const guarda = window.melodixGuarda || {
+  ler: async () => (await pedir('/visual/config', { cache: 'no-store' })).json(),
+  gravar: d => pedir('/visual/config', { method: 'PUT', body: JSON.stringify(d) }),
+  limpar: async () => (await pedir('/visual/config', { method: 'DELETE' })).json(),
+  por: (area, b) => pedir('/visual/imagem/' + area, { method: 'PUT', body: b }),
+  tirar: area => pedir('/visual/imagem/' + area, { method: 'DELETE' }),
+  url: (area, a) => `/visual/imagem/${area}?o=${a.img}&v=${a.v}`,
+  agora: d => { fetch('/visual/config', { method: 'PUT', keepalive: true, headers: { 'X-Melodix': '1' }, body: JSON.stringify(d) }).catch(() => {}); },
+};
+
+/* ---- contas de cor ---- */
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hex = l => '#' + l.map(n => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0')).join('');
+const mistura = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((n, i) => n + (y[i] - n) * k)); };
+const luz = h => { const [r, g, b] = rgb(h).map(n => (n /= 255) <= .03928 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contraste = (a, b) => { const x = luz(a), y = luz(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const melhor = (fundo, bom = 99) => contraste('#ffffff', fundo) >= Math.min(bom, contraste('#0b1220', fundo)) ? '#ffffff' : '#0b1220';
+// se a cor escolhida para o texto sumir no fundo, ela é puxada para o claro ou o escuro até dar para ler
+function legivel(texto, fundo, minimo = 7) { const alvo = melhor(fundo); let k = 0, c = texto; while (contraste(c, fundo) < minimo && k < 1) c = mistura(texto, alvo, k += .1); return c; }
+// atrás de uma imagem a cor fica mais funda: sobra contraste, e a imagem pode aparecer mais
+const funda = (h, texto) => mistura(h, luz(texto) > .4 ? '#000000' : '#ffffff', .5);
+const cinza = n => hex([n, n, n]);
+/** O máximo que a imagem pode aparecer sem atrapalhar a leitura, medido nas partes mais claras e mais escuras dela. */
+function limite(a, base, texto) { for (let k = .92; k > .1; k -= .02) if (contraste(texto, mistura(base, cinza(a.claro), k)) >= 4.5 && contraste(texto, mistura(base, cinza(a.escuro), k)) >= 4.5) return k; return .1; }
+
+/* ---- estado ---- */
+let cfg = copia(BASE), area = 'fundo', relogio = 0, aba;
+const $ = id => document.getElementById(id), raiz = document.documentElement;
+const corOk = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const num = (n, a, b, r) => Number.isFinite(n) ? Math.max(a, Math.min(b, n)) : r;
+function arrumar(d) {                              // um arquivo antigo ou estragado não pode quebrar a tela
+  const n = copia(BASE); d = d && typeof d === 'object' ? d : {};
+  for (const k in CORES) if (corOk(d.cores?.[k])) n.cores[k] = d.cores[k];
+  for (const k in AREAS) {
+    const o = d.areas?.[k], a = n.areas[k]; if (!o) continue;
+    if (['meu', 'padrao'].includes(o.img)) a.img = o.img;
+    a.v = num(o.v, 0, 1e15, 0); a.forca = num(o.forca, 0, 100, a.forca); a.x = num(o.x, 0, 100, 50); a.y = num(o.y, 0, 100, 50);
+    a.claro = num(o.claro, 0, 255, 255); a.escuro = num(o.escuro, 0, 255, 0);
+    if (['cover', 'contain', 'mosaico'].includes(o.modo)) a.modo = o.modo;
+    if (corOk(o.borda)) a.borda = o.borda;
+  }
+  const e = d.efeito || {}, m = n.efeito;
+  if (e.id === null || window.melodixEfeitos.lista[e.id]) m.id = e.id;
+  if (corOk(e.cor)) m.cor = e.cor;
+  m.quanto = num(e.quanto, 30, 200, 100); m.vel = num(e.vel, 20, 250, 100); m.forca = num(e.forca, 10, 100, 80); n.visto = d.visto === true;
+  if (n.favorita && d.favorita) { if (FAVORITAS[d.favorita.emoji]) n.favorita.emoji = d.favorita.emoji; if (corOk(d.favorita.borda)) n.favorita.borda = d.favorita.borda; }
+  return n;
+}
+
+let paradas = {};
+function aplicar() {
+  const c = cfg.cores, s = (k, v) => raiz.style.setProperty('--' + k, v);
+  const texto = legivel(c.texto, c.painel), suave = legivel(mistura(texto, c.painel, .1), c.painel, 6), fora = legivel(c.texto, c.fundo), claro = luz(c.painel) > .35;
+  for (const k of ['fundo', 'painel', 'linha', 'botao']) s(k, c[k]);
+  s('azul', legivel(c.azul, c.painel, 4.5)); s('sobre-azul', melhor(legivel(c.azul, c.painel, 4.5)));
+  s('texto', texto); s('suave', suave); s('texto-fora', fora); s('suave-fora', legivel(mistura(fora, c.fundo, .12), c.fundo, 6));
+  s('campo', mistura(c.painel, texto, .1)); s('texto-botao', melhor(c.botao, 3.2)); s('botao-forte', mistura(c.botao, texto, .16));
+  const b2 = mistura(c.painel, c.botao, claro ? .16 : .34); s('botao2', b2); s('botao2-forte', mistura(b2, c.botao, .3));
+  const transparente = (h, a) => `rgba(${rgb(h)},${a})`;
+  s('vidro', transparente(c.painel, .62)); s('vidro-forte', transparente(c.painel, .82)); s('sombra', transparente(claro ? '#ffffff' : '#000000', .75));
+  raiz.style.colorScheme = claro ? 'light' : 'dark';
+
+  const regra = [];
+  const partes = (k, a) => [`url("${paradas[k] || guarda.url(k, a)}")`, `${a.x}% ${a.y}%`, a.modo === 'mosaico' ? '180px' : a.modo, a.modo === 'mosaico' ? 'repeat' : 'no-repeat'];
+  const f = cfg.areas.fundo, e = cfg.areas.entrada;
+  const limpa = k => ['img', 'pos', 'tam', 'rep'].forEach(p => raiz.style.removeProperty(`--${p}-${k}`));
+  for (const [k, a] of [['fundo', f], ['entrada', e]]) {
+    if (a.img) ['img', 'pos', 'tam', 'rep'].forEach((p, i) => s(`${p}-${k}`, partes(k, a)[i])); else limpa(k);
+  }
+  s('op-fundo', f.img ? (f.forca / 100 * limite(f, funda(c.fundo, fora), fora)).toFixed(3) : 0);
+  raiz.style.background = f.img ? mistura(c.fundo, funda(c.fundo, fora), f.forca / 100) : c.fundo;
+  s('op-entrada', e.img ? (e.forca / 100).toFixed(3) : 0); s('b-entrada', e.borda || c.linha);
+  for (const [k, id] of [['partitura', 'partitura'], ['resultado', 'resultado-painel,#tela-historico'], ['piano', 'tela-piano']]) {
+    const a = cfg.areas[k], usa = a.img ? a : f, [img, pos, tam, rep] = usa.img ? partes(a.img ? k : 'fundo', usa) : ['none', '0 0', 'auto', 'repeat'];
+    // sem imagem própria, o painel mostra o mesmo papel de parede do fundo, alinhado com ele
+    regra.push(`#${id}{--img:${img};--pos:${pos};--tam:${tam};--rep:${rep};--preso:${a.img ? 'scroll' : 'fixed'};--op:${usa.img ? (a.forca / 100 * limite(usa, funda(c.painel, texto), texto)).toFixed(3) : 0};--base:${usa.img ? mistura(c.painel, funda(c.painel, texto), a.forca / 100) : c.painel}}`);
+    s('b-' + k, a.borda || c.linha);
+  }
+  window.melodixCor?.(c.fundo, luz(c.fundo) > .35);
+  for (const k of ['barra', 'historico']) {        // as janelas do valkey-luz no jogo: quem desenha é o Android, com o que sair daqui
+    const j = cfg.areas[k]; if (!j || !window.melodixBarra) continue;
+    const base = j.img ? mistura(c.painel, funda(c.painel, texto), j.forca / 100) : c.painel;
+    window.melodixBarra(k, { url: j.img ? guarda.url(k, j) : '', x: j.x, y: j.y, modo: j.modo, op: j.img ? j.forca / 100 * limite(j, funda(c.painel, texto), texto) : 0, cores: [base, j.borda || c.linha, c.botao, melhor(c.botao, 3.2), b2, texto] });
+  }
+  if (cfg.favorita) window.melodixFavorita?.(cfg.favorita.emoji, cfg.favorita.borda || FAVORITAS[cfg.favorita.emoji]);
+  let folha = $('m-regras'); if (!folha) { folha = document.createElement('style'); folha.id = 'm-regras'; document.head.append(folha); }
+  folha.textContent = regra.join('\n');
+  if (document.body) { const x = cfg.efeito; window.melodixEfeitos.usar(x.id, { cor: x.cor, quanto: x.quanto / 100, vel: x.vel / 100, forca: x.forca / 100 }); }
+}
+
+/* ---- guardar ---- */
+let fila = Promise.resolve();
+const dizer = (t, estado = 'fazendo') => { const b = $('m-salvo'); if (b) { b.textContent = t || 'Salvar'; b.dataset.estado = t ? estado : ''; } };
+function avisar(t) { const e = $('m-erro'); if (!e) return; e.textContent = t || ''; e.hidden = !t; if (t) e.scrollIntoView({ block: 'nearest' }); }
+function gravar() {
+  clearTimeout(relogio); relogio = 0; const d = copia(cfg);
+  return fila = fila.then(() => guarda.gravar(d)).then(() => { dizer(relogio ? 'Salvando...' : '✓ Salvo', relogio ? 'fazendo' : 'ok'); }, () => { dizer(''); avisar('Não consegui salvar. Veja se o disco está cheio.'); });
+}
+function mudou(refazer) { avisar(''); aplicar(); if (refazer) preencher(); dizer('Salvando...'); clearTimeout(relogio); relogio = setTimeout(gravar, 400); }
+const jaSaindo = () => { if (relogio) { clearTimeout(relogio); relogio = 0; guarda.agora(cfg); dizer('✓ Salvo', 'ok'); } };
+addEventListener('pagehide', jaSaindo); document.addEventListener('visibilitychange', () => { if (document.hidden) jaSaindo(); });
+
+/* ---- imagens ---- */
+function medirLuz(img, w, h) {
+  const t = document.createElement('canvas'); t.width = t.height = 48; const x = t.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 48, 48); x.drawImage(img, 0, 0, w, h, 0, 0, 48, 48);
+  const d = x.getImageData(0, 0, 48, 48).data, l = [];
+  for (let i = 0; i < d.length; i += 4) l.push(.3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]);
+  l.sort((a, b) => a - b); return [Math.round(l[Math.floor(l.length * .95)]), Math.round(l[Math.floor(l.length * .05)])];
+}
+async function escolher(arquivo) {
+  if (!arquivo) return;
+  const onde = area; avisar(''); dizer('Preparando a imagem...');
+  try {
+    const inicio = new Uint8Array(await arquivo.slice(0, 64).arrayBuffer()), letras = String.fromCharCode(...inicio);
+    const animada = letras.startsWith('GIF8') || letras.startsWith('RIFF') && letras.includes('ANIM');
+    const foto = await createImageBitmap(arquivo), [claro, escuro] = medirLuz(foto, foto.width, foto.height);
+    let corpo = arquivo;
+    if (animada) { if (arquivo.size > 20 * 1048576) throw new Error('Esse GIF passa de 20 MB e deixaria o app pesado. Escolha um menor.'); }
+    else {                                          // foto parada: reduz ao tamanho de uma tela
+      const k = Math.min(1, 1920 / Math.max(foto.width, foto.height)), t = document.createElement('canvas');
+      t.width = Math.max(1, Math.round(foto.width * k)); t.height = Math.max(1, Math.round(foto.height * k));
+      const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(foto, 0, 0, t.width, t.height);
+      corpo = await new Promise(r => t.toBlob(r, 'image/webp', .88));
+    }
+    foto.close(); await guarda.por(onde, corpo);
+    Object.assign(cfg.areas[onde], { img: 'meu', v: Date.now(), claro, escuro, x: 50, y: 50 }); mudou(true);
+  } catch (e) {
+    dizer(''); avisar(e.status === 507 ? 'Não consegui salvar. Veja se o disco está cheio.' : e.name === 'Error' && e.message ? e.message : 'Não consegui abrir essa imagem. Use PNG, JPG, WEBP ou GIF.');
+  }
+}
+
+/* ---- a aba ---- */
+const barra = (id, nome, a, b) => `<label class="m-linha"><span>${nome}</span><input type="range" id="${id}" min="${a}" max="${b}"></label>`;
+const estilos = l => `<div class="m-estilos">${Object.entries(l).map(([n, e]) => `<button type="button" data-estilo="${n}"><i>${[0, 1, 3, 4].map(i => `<u style="background:${e[i]}"></u>`).join('')}</i>${n}</button>`).join('')}</div>`;
+/** Leva a imagem desta parte para todas as outras, menos o fundo. */
+async function espalhar() {
+  const de = area, origem = cfg.areas[de]; if (!origem.img) return;
+  avisar(''); dizer('Copiando...');
+  try {
+    const corpo = await (await fetch(guarda.url(de, origem))).blob();
+    for (const k of Object.keys(AREAS)) if (k !== 'fundo' && k !== de) { await guarda.por(k, corpo); Object.assign(cfg.areas[k], { img: 'meu', v: Date.now(), claro: origem.claro, escuro: origem.escuro, x: origem.x, y: origem.y, modo: origem.modo }); }
+    mudou(true);
+  } catch { dizer(''); avisar('Não consegui copiar a imagem. Veja se o disco está cheio.'); }
+}
+function montar() {
+  const ef = window.melodixEfeitos;
+  aba = document.createElement('aside'); aba.id = 'm-aba'; aba.setAttribute('aria-label', 'Personalização');
+  aba.innerHTML = `<header><b>Personalização</b><button type="button" id="m-salvo" aria-live="polite" title="Tudo é salvo sozinho. ${Toque} para salvar agora." data-estado="ok">✓ Salvo</button><button type="button" id="m-fechar">Fechar</button></header>
+<div id="m-corpo"><div id="m-erro" role="alert" hidden></div>
+<h3>Estilos prontos</h3><p>Trocam as cores e o efeito. As suas imagens ficam.</p>
+${estilos(ESTILOS)}
+<h3>Datas e estações</h3>${estilos(DATAS)}
+<h3>Cores</h3><div class="m-cores">${Object.entries(CORES).map(([k, n]) => `<label><input type="color" data-cor="${k}">${n}</label>`).join('')}</div>
+<h3>Imagens</h3><select id="m-area" aria-label="Onde colocar a imagem">${Object.entries(AREAS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+<div class="m-foto" id="m-foto"></div><div class="m-dupla"><button type="button" class="forte" id="m-escolher">Escolher imagem ou GIF</button><button type="button" id="m-tirar">Tirar</button></div>
+<button type="button" id="m-espalhar">Usar em todas as partes, menos no fundo</button>
+<input type="file" id="m-arquivo" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<div id="m-ajustes">${barra('m-forca', 'Força da imagem', 0, 100)}<div id="m-so-imagem">${barra('m-x', 'Lado', 0, 100)}${barra('m-y', 'Altura', 0, 100)}
+<label class="m-linha"><span>Encaixe</span><select id="m-modo"><option value="cover">Preencher</option><option value="contain">Imagem inteira</option><option value="mosaico">Repetir</option></select></label></div></div>
+<div class="m-linha" id="m-borda-linha"><span>Contorno daqui</span><input type="color" id="m-borda" aria-label="Cor do contorno desta parte"><button type="button" id="m-borda-geral">Igual ao geral</button></div>
+${cfg.favorita ? `<h3>Músicas favoritas</h3><p>${PC ? 'Na aba Histórico, clique' : 'No Histórico ou na lista do jogo (♫), toque'} no coração da música. Ela sobe para o alto da lista, com a borda da cor do emoji.</p>
+<div class="m-favoritas">${Object.keys(FAVORITAS).map(e => `<button type="button" data-favorita="${e}">${e}</button>`).join('')}</div>
+<div id="m-fav-exemplo"><span></span><div>Sua música favorita<br><small>1:27, 679 notas</small></div></div>
+<p>Cor da borda</p><div class="m-bordas">${BORDAS.map(c => `<button type="button" data-borda="${c}" style="background:${c}" aria-label="Borda ${c}"></button>`).join('')}</div>
+<div class="m-linha"><span>Outra cor</span><input type="color" id="m-fav-cor" aria-label="Outra cor para a borda das favoritas"><button type="button" id="m-fav-igual">Igual ao emoji</button></div>
+` : ''}<h3>Efeito de fundo</h3><div class="m-efeitos"><button type="button" data-efeito=""><i>✕</i>Nenhum</button>${Object.entries(ef.lista).map(([k, e]) => `<button type="button" data-efeito="${k}"><canvas width="216" height="112"></canvas>${e.nome}</button>`).join('')}</div>
+<div id="m-ef-ajustes">${barra('m-quanto', 'Quantidade', 30, 200)}${barra('m-vel', 'Velocidade', 20, 250)}${barra('m-ef-forca', 'Força', 10, 100)}
+<div class="m-linha"><span>Cor do efeito</span><input type="color" id="m-ef-cor" aria-label="Cor do efeito"><button type="button" id="m-ef-natural">Cor natural</button></div></div>
+<h3>Recomeçar</h3><p>Apaga as suas cores e imagens daqui e volta ao visual que veio no app.</p><button type="button" id="m-padrao">Voltar ao padrão</button></div>`;
+  document.body.append(aba);
+  for (const b of aba.querySelectorAll('[data-efeito] canvas')) ef.miniatura(b, b.parentElement.dataset.efeito);
+  const lig = (id, ev, f) => $(id).addEventListener(ev, f), faixa = (id, f) => lig(id, 'input', e => { f(+e.target.value); mudou(); });
+  aba.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.estilo) { const s = ESTILOS[b.dataset.estilo] || DATAS[b.dataset.estilo]; Object.keys(CORES).forEach((k, i) => { cfg.cores[k] = s[i]; }); for (const a of Object.values(cfg.areas)) a.borda = null; Object.assign(cfg.efeito, { id: s[6], cor: null }); mudou(true); }
+    if (b.dataset.favorita) { cfg.favorita = { emoji: b.dataset.favorita, borda: null }; mudou(true); }
+    if (b.dataset.borda) { cfg.favorita.borda = b.dataset.borda; mudou(true); }
+    if (b.dataset.efeito !== undefined) { cfg.efeito.id = b.dataset.efeito || null; mudou(true); }
+  });
+  for (const i of aba.querySelectorAll('[data-cor]')) i.addEventListener('input', () => { cfg.cores[i.dataset.cor] = i.value; mudou(); });
+  lig('m-fechar', 'click', () => abrir(false));
+  lig('m-salvo', 'click', () => { dizer('Salvando...'); gravar(); });
+  lig('m-espalhar', 'click', espalhar);
+  lig('m-area', 'change', e => { area = e.target.value; preencher(); });
+  lig('m-escolher', 'click', () => $('m-arquivo').click());
+  lig('m-arquivo', 'change', e => { escolher(e.target.files[0]); e.target.value = ''; });
+  lig('m-tirar', 'click', () => { const a = cfg.areas[area], minha = a.img === 'meu'; a.img = null; mudou(true); if (minha) guarda.tirar(area).catch(() => {}); });
+  faixa('m-forca', v => { cfg.areas[area].forca = v; }); faixa('m-x', v => { cfg.areas[area].x = v; }); faixa('m-y', v => { cfg.areas[area].y = v; });
+  lig('m-modo', 'change', e => { cfg.areas[area].modo = e.target.value; mudou(); });
+  lig('m-borda', 'input', e => { cfg.areas[area].borda = e.target.value; mudou(); });
+  lig('m-borda-geral', 'click', () => { cfg.areas[area].borda = null; mudou(true); });
+  faixa('m-quanto', v => { cfg.efeito.quanto = v; }); faixa('m-vel', v => { cfg.efeito.vel = v; }); faixa('m-ef-forca', v => { cfg.efeito.forca = v; });
+  lig('m-ef-cor', 'input', e => { cfg.efeito.cor = e.target.value; mudou(); });
+  lig('m-ef-natural', 'click', () => { cfg.efeito.cor = null; mudou(true); });
+  if (cfg.favorita) {
+    lig('m-fav-cor', 'input', e => { cfg.favorita.borda = e.target.value; mudou(true); });
+    lig('m-fav-igual', 'click', () => { cfg.favorita.borda = null; mudou(true); });
+  }
+  let certeza = 0;
+  lig('m-padrao', 'click', async e => {
+    const b = e.target;
+    if (!certeza) { b.textContent = Toque + ' de novo para confirmar'; certeza = setTimeout(() => { certeza = 0; b.textContent = 'Voltar ao padrão'; }, 4000); return; }
+    clearTimeout(certeza); certeza = 0; b.textContent = 'Voltar ao padrão'; clearTimeout(relogio); relogio = 0; await fila;
+    try { const visto = cfg.visto; cfg = arrumar(await guarda.limpar()); aplicar(); preencher(); if (visto) { cfg.visto = true; await gravar(); } dizer('✓ Salvo', 'ok'); } catch { avisar('Não consegui voltar ao padrão. Tente de novo.'); }
+  });
+  // soltar uma imagem em cima desta aba também funciona
+  aba.addEventListener('dragover', e => e.preventDefault());
+  aba.addEventListener('drop', e => { e.preventDefault(); escolher(e.dataTransfer.files[0]); });
+}
+function preencher() {
+  if (!aba) return;
+  const a = cfg.areas[area], e = cfg.efeito, painel = ['partitura', 'resultado', 'piano'].includes(area), f = $('m-foto');
+  for (const i of aba.querySelectorAll('[data-cor]')) i.value = cfg.cores[i.dataset.cor];
+  $('m-area').value = area; f.style.backgroundImage = a.img ? `url("${guarda.url(area, a)}")` : '';
+  f.textContent = a.img ? '' : painel ? 'Usando o papel de parede do fundo' : 'Sem imagem';
+  $('m-tirar').hidden = $('m-espalhar').hidden = !a.img; $('m-so-imagem').hidden = !a.img; $('m-ajustes').hidden = !a.img && !(painel && cfg.areas.fundo.img);
+  $('m-forca').value = a.forca; $('m-x').value = a.x; $('m-y').value = a.y; $('m-modo').value = a.modo;
+  $('m-borda-linha').hidden = area === 'fundo'; $('m-borda').value = a.borda || cfg.cores.linha; $('m-borda-geral').hidden = !a.borda;
+  for (const b of aba.querySelectorAll('[data-efeito]')) b.setAttribute('aria-pressed', b.dataset.efeito === (e.id || ''));
+  $('m-ef-ajustes').hidden = !e.id; $('m-quanto').value = e.quanto; $('m-vel').value = e.vel; $('m-ef-forca').value = e.forca;
+  if (cfg.favorita) {
+    const v = cfg.favorita, cor = v.borda || FAVORITAS[v.emoji], x = $('m-fav-exemplo');
+    for (const b of aba.querySelectorAll('[data-favorita]')) b.setAttribute('aria-pressed', b.dataset.favorita === v.emoji);
+    for (const b of aba.querySelectorAll('[data-borda]')) b.setAttribute('aria-pressed', b.dataset.borda === v.borda);
+    x.style.borderColor = $('m-fav-cor').value = cor; x.firstChild.textContent = v.emoji; $('m-fav-igual').hidden = !v.borda;
+  }
+  $('m-ef-cor').value = e.cor || cfg.cores.azul; $('m-ef-natural').hidden = !e.cor;
+}
+/* ---- boas-vindas: a primeira coisa que se vê, até a pessoa dizer que entendeu ---- */
+const AJUDA = window.melodixAjuda || `<div class="m-alerta m-teste"><h1 id="m-bv-titulo">Comece pelo test drive</h1>
+<p>O Melodix já vem com ${(window.melodixTestes || []).length} músicas prontas. Você testa sem baixar nem converter nada.</p></div>
+<section class="m-drive"><h2>Escolha uma música</h2>
+<div class="m-testes">${(window.melodixTestes || []).map((t, i) => `<button type="button" data-teste="teste${i + 1}">${t}</button>`).join('')}</div>
+<ol><li><b>Ouvir agora:</b> escolha uma acima e clique em <b>Ver no piano</b>. Não precisa abrir o jogo.</li>
+<li><b>Tocar no Roblox:</b> clique em <b>Abrir no AutoHotkey</b> e aceite o pedido do Windows. Depois clique no piano do jogo e aperte <kbd>F1</kbd>.</li>
+<li><kbd>F2</kbd> para, <kbd>F3</kbd> pausa e <kbd>Esc</kbd> fecha a música.</li>
+<li>Quer outra? Todas ficam na aba <b>Histórico</b>, junto com tudo que você converter.</li></ol></section>
+<p class="sub">Agora a sua música. O Melodix não acha sozinho: ele precisa de um <b>MIDI</b> ou de uma <b>partitura de piano</b>. Escolha um dos três caminhos:</p>
+<div class="m-caminhos">
+<section class="melhor"><h2>Baixar o MIDI <em>Comece por este</em></h2>
+<ol><li>Abra o Online Sequencer, entre em <b>Sequences</b> e pesquise a música.</li>
+<li>Abra uma e aperte play. <b>Ouça até o fim</b> para ver se está boa.</li>
+<li>Gostou? Baixe o <b>MIDI</b>, na direita da página.</li>
+<li>Solte o arquivo no Melodix.</li></ol>
+<p>Prefira versões só de piano. O arquivo certo termina em <b>.mid</b>.</p>
+<a href="https://onlinesequencer.net/sequences" target="_blank" rel="noopener noreferrer">Abrir o Online Sequencer</a></section>
+<section><h2>Achar a partitura</h2>
+<ol><li>No MuseScore, procure a música com a palavra <b>piano</b>.</li>
+<li>Se tiver o botão <b>Download</b>, baixe em <b>MIDI</b> ou <b>PDF</b>.</li>
+<li>Se não tiver, tire um print de cada página: <kbd>Windows</kbd> <kbd>Shift</kbd> <kbd>S</kbd></li></ol>
+<p>A conta grátis baixa músicas de domínio público e as marcadas como Original. As outras pedem assinatura.</p>
+<a href="https://musescore.com/sheetmusic" target="_blank" rel="noopener noreferrer">Abrir o MuseScore</a></section>
+<section><h2>Só tenho o áudio</h2>
+<ol><li>No Songscription, envie um <b>MP3</b> ou cole o link do <b>YouTube</b>.</li>
+<li>Escolha <b>piano</b> e espere a partitura aparecer.</li>
+<li>Baixe em <b>MIDI</b> ou <b>PDF</b>, ou tire prints dela.</li></ol>
+<p>O grátis faz só 30 segundos de cada música, e baixar é pago. Pode errar notas.</p>
+<a href="https://www.songscription.ai/" target="_blank" rel="noopener noreferrer">Abrir o Songscription</a></section>
+</div>
+<section class="m-depois"><h2>Depois, no Melodix</h2>
+<p>Solte o arquivo em <b>"Solte o arquivo aqui"</b>. O MIDI converte na hora, e também dá para usar o botão <b>Converter um arquivo MIDI</b>. Com prints ou PDF, coloque as páginas na ordem e clique em <b>Converter</b>. Print bom é a página inteira, nítida e sem nada na frente.</p></section>
+<section class="m-depois"><h2>Suas músicas</h2>
+<p>A aba <b>Histórico</b> guarda tudo que você converte: clique em uma para usar de novo, sem converter outra vez. Ficam as 500 últimas. Clique no <b>coração</b> para favoritar: ela sobe para o alto e nunca sai da lista. A <b>lixeira</b> tira a música só do Melodix. Já tem arquivos <b>.ahk</b>? Clique em <b>Adicionar arquivos .ahk</b> e escolha todos de uma vez. O emoji e a cor da borda você escolhe em <b>Personalização</b>.</p></section>`;
+let bv;
+function boasVindas(sim) {
+  if (sim && !bv) {
+    bv = document.createElement('div'); bv.id = 'm-bv'; bv.setAttribute('role', 'dialog'); bv.setAttribute('aria-modal', 'true'); bv.setAttribute('aria-labelledby', 'm-bv-titulo');
+    bv.innerHTML = `<div id="m-bv-caixa"><div id="m-bv-texto" tabindex="0">${AJUDA}</div><div id="m-bv-pe"><button type="button" id="m-bv-agora">Fechar só desta vez</button><button type="button" id="m-bv-nunca">Já entendi, não mostrar mais</button></div></div>`;
+    document.body.append(bv);
+    $('m-bv-agora').onclick = () => boasVindas(false);
+    $('m-bv-nunca').onclick = () => { boasVindas(false); if (!cfg.visto) { cfg.visto = true; gravar(); } };
+  }
+  if (sim) abrir(false);
+  document.body.classList.toggle('boas-vindas', sim);
+  if (sim) { $('m-bv-texto').scrollTop = 0; if (cfg.visto || segurar.feito) $('m-bv-nunca').focus({ preventScroll: true }); else { segurar.feito = true; segurar(5); } }
+}
+/** Enquanto a pessoa não marcou que entendeu, os botões esperam uns segundos: dá tempo de ver que é importante. */
+function segurar(s) {
+  clearTimeout(segurar.relogio); const b = $('m-bv-nunca'); b.disabled = $('m-bv-agora').disabled = s > 0;
+  b.textContent = s > 0 ? `Leia primeiro (${s})` : 'Já entendi, não mostrar mais';
+  if (s > 0) segurar.relogio = setTimeout(segurar, 1000, s - 1); else b.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('m-bv-agora')?.disabled && document.body.classList.contains('boas-vindas')) boasVindas(false); });
+function abrir(sim) {
+  if (sim && !aba) montar();
+  if (sim) preencher();
+  document.body.classList.toggle('personalizando', sim);
+  for (const b of document.querySelectorAll('#abas [aria-pressed]')) b.setAttribute('aria-pressed', b.dataset.aba === (sim ? 'personalizar' : document.body.classList.contains('ver-historico') ? 'historico' : 'converter'));
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('#abas [data-aba]'); if (!b) return; const qual = b.dataset.aba;
+  if (qual === 'converter' || qual === 'historico') document.body.classList.toggle('ver-historico', qual === 'historico');      // no Melodix Mobile e no site ela não existe
+  qual === 'ajuda' ? boasVindas(true) : abrir(qual === 'personalizar'); });
+
+/* ---- soltar um MIDI em qualquer lugar da janela; e soltar fora do lugar não pode trocar a tela pelo arquivo ---- */
+addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => {
+  if (!e.dataTransfer?.files.length || e.target.closest?.('#m-aba')) return;
+  e.preventDefault();
+  const midi = [...e.dataTransfer.files].find(f => /\.midi?$/i.test(f.name)), entrada = [...document.querySelectorAll('input[type=file]')].find(i => i.accept.includes('mid'));
+  if (!midi || !entrada) return;
+  e.stopImmediatePropagation(); if ($('midi')?.disabled || entrada.disabled) return;      // já está convertendo
+  boasVindas(false); abrir(false); window.melodixPiano?.fechar();
+  const d = new DataTransfer(); d.items.add(midi); entrada.files = d.files; entrada.dispatchEvent(new Event('change', { bubbles: true }));
+}, true);
+
+/* ---- para o app do celular ---- */
+let calado = false;
+window.melodixVisual = {
+  fecharAjuda() { boasVindas(false); },
+  /** Enquanto lê uma partitura, o fundo fica parado: todo o processador vai para a leitura. */
+  async quieto(sim) {
+    calado = sim; window.melodixEfeitos.pausar(sim);
+    if (!sim) { const velhas = Object.values(paradas); paradas = {}; if (velhas.length) aplicar(); velhas.forEach(u => URL.revokeObjectURL(u)); return; }
+    const novas = {};
+    for (const [k, a] of Object.entries(cfg.areas)) if (a.img) try {
+      const b = await (await fetch(guarda.url(k, a))).blob(), inicio = String.fromCharCode(...new Uint8Array(await b.slice(0, 64).arrayBuffer()));
+      if (!inicio.startsWith('GIF8') && !inicio.includes('ANIM')) continue;
+      const foto = await createImageBitmap(b), t = document.createElement('canvas'); t.width = foto.width; t.height = foto.height;
+      t.getContext('2d').drawImage(foto, 0, 0); foto.close(); novas[k] = URL.createObjectURL(await new Promise(r => t.toBlob(r, 'image/jpeg', .85)));
+    } catch { }
+    if (calado) { Object.values(paradas).forEach(u => URL.revokeObjectURL(u)); paradas = novas; aplicar(); } else Object.values(novas).forEach(u => URL.revokeObjectURL(u));
+  },
+  /** O botão voltar do celular fecha primeiro o que estiver por cima. */
+  voltar() {
+    const l = document.body.classList;
+    if (l.contains('boas-vindas')) { if (!$('m-bv-agora').disabled) boasVindas(false); return true; }
+    if (l.contains('personalizando')) { abrir(false); return true; }
+    if (l.contains('ver-historico') && !l.contains('ver-piano')) { l.remove('ver-historico'); abrir(false); return true; }
+    return false;
+  },
+};
+
+aplicar();
+const pronto = new Promise(r => document.body ? r() : addEventListener('DOMContentLoaded', r));
+Promise.all([guarda.ler().catch(() => ({})), pronto]).then(([d]) => {
+  const p = document.createElement('div'); p.id = 'm-papel'; p.setAttribute('aria-hidden', 'true'); document.body.prepend(p);
+  cfg = arrumar(d); aplicar(); if (!cfg.visto) boasVindas(true);
+});
+})();
+</script>
 <script>// MIDI -> .ahk e .ahk -> prévia, sem servidor. É a mesma conta de scripts/midi.py, arrange_keys.py, build_gen.py e
 // previa.py: se mudar lá, mude aqui.
 const Motor = (() => {
@@ -453,8 +1433,11 @@ function encaixar(piano, LO, HI) {
   return notas.filter(n => !fora.has(n));
 }
 
+// "Screenshot_20261225_204723_Samsung Browser" não diz nada: vira "Partitura 25-12 20h47". O navegador da Samsung salva "x.mid.rtx"
+const PRINT = /^(?:screenshot|captura(?: de tela)?|print|img)[ _-]*\d{4}-?(\d\d)-?(\d\d)[ _-]+(\d\d)[-.h]?(\d\d).*$/i;
 function tituloDe(nome, arquivo) {
-  let s = nome && nome.trim() ? nome.replace(/[\\/]/g, ' ').trim() : arquivo.replace(/^.*[\\/]/, '').replace(/(?!^)\.[^.]*$/, '');
+  let s = nome && nome.trim() ? nome.replace(/[\\/]/g, ' ').trim() : arquivo.replace(/^.*[\\/]/, '').replace(/(?!^)\.[^.]*$/, '').replace(/(?!^)\.midi?$/i, '')
+    .replace(PRINT, (_, mes, dia, h, min) => `Partitura ${dia}-${mes} ${h}h${min}`);
   s = s.replace(/^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|(?=[a-fA-F]*\d)[0-9a-fA-F]{8,})[-_]/, '');
   s = s.replaceAll('___', ' - ').replaceAll('_', ' ').replace(/[^\p{L}\p{N}_\- ]/gu, '');
   s = [...s.split(/\s+/).filter(Boolean).map(w => { const [a, ...r] = w; return a.toUpperCase() + r.join(''); }).join(' ')].slice(0, 80).join('').trim() || 'Musica';
@@ -600,7 +1583,40 @@ function simular(texto) {
   for (const k of [...presas.keys()]) soltar(k, agora + 300);
   return {nome, notas: saida.map(([a, i, f]) => [a, arred(i), Math.max(arred(f), arred(i) + 1)])};
 }
-return {converter, simular, Aviso};
+
+const PRONTO = 'melodix:pronto';
+// As mesmas notas e tempos do .ahk num .mid: 1 tique = 1 ms. A marca diz ao valkey-luz para não recalcular nada
+function paraMidi(notas, titulo) {
+  const b = [], variavel = v => { const r = [v & 127]; while (v >>= 7) r.unshift(v & 127 | 128); return r; };
+  const nome = [...new TextEncoder().encode(titulo)];
+  b.push(0, 0xff, 1, PRONTO.length, ...new TextEncoder().encode(PRONTO), 0, 0xff, 3, ...variavel(nome.length), ...nome, 0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, 0, 0xc0, 0);
+  const ev = [];
+  for (const [a, i, f] of notas) ev.push([i, 1, a], [f, 0, a]);
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);      // solta antes de apertar de novo
+  let t = 0;
+  for (const [q, liga, a] of ev) { for (const v of variavel(q - t)) b.push(v); b.push(liga ? 0x90 : 0x80, a, liga ? 90 : 0); t = q; }
+  b.push(0, 0xff, 0x2f, 0);
+  const n = b.length;
+  return new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 500 >> 8, 500 & 255, 0x4d, 0x54, 0x72, 0x6b, n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255, ...[]].concat(b));
+}
+// Lê de volta um .mid feito por paraMidi; null se for um MIDI qualquer
+function lerPronto(b) {
+  const marca = new TextEncoder().encode(PRONTO), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 45 || v.getUint32(0) !== 0x4d546864 || v.getUint16(12) !== 500 || b[23] !== 0xff || b[24] !== 1 || b[25] !== marca.length || marca.some((c, i) => b[26 + i] !== c)) return null;
+  let p = 26 + marca.length, t = 0, titulo = '';
+  const variavel = () => { let r = 0, c; do { if (p >= b.length) throw new Aviso('O arquivo .mid está incompleto.'); c = b[p++]; r = r * 128 + (c & 127); } while (c & 128); return r; };
+  const notas = [], soando = new Map();
+  while (p < b.length) {
+    t += variavel(); const s = b[p++];
+    if (s === 0xff) { const tipo = b[p++], n = variavel(); if (tipo === 3) titulo = new TextDecoder().decode(b.subarray(p, p + n)); p += n; if (tipo === 0x2f) break; }
+    else if (s === 0xc0) p++;
+    else if (s === 0x90) { const n = [b[p], t, t + 1]; p += 2; soando.set(n[0], n); notas.push(n); }
+    else if (s === 0x80) { const n = soando.get(b[p]); p += 2; if (n) { n[2] = Math.max(t, n[1] + 1); soando.delete(n[0]); } }
+    else return null;       // alguém editou o arquivo: trata como MIDI comum
+  }
+  return notas.length ? {titulo, notas} : null;
+}
+return {converter, simular, paraMidi, lerPronto, Aviso};
 })();
 if (typeof module !== 'undefined') module.exports = Motor;
 </script>
@@ -611,7 +1627,7 @@ const $ = id => document.getElementById(id), BASE = JSON.parse($('base').textCon
 let origem = null, atual = null, largura = 0;
 const el = (tag, classe, texto) => { const e = document.createElement(tag); if (classe) e.className = classe; if (texto !== undefined) e.textContent = texto; return e; };
 
-function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'enviar', 'jogo']) $(b).disabled = !pronto; }
+function mostrar(itens, pronto) { $('resultado').replaceChildren(...itens); for (const b of ['ver', 'baixar', 'mid', 'enviar', 'jogo']) $(b).disabled = !pronto; }
 function falhou(e) {
   atual = null;
   const d = el('div', 'falhou'); d.setAttribute('role', 'alert');
@@ -619,11 +1635,21 @@ function falhou(e) {
   if (!(e instanceof Motor.Aviso)) console.error(e);
   mostrar([d], false);
 }
+// o que vale conferir: numa caixinha à parte. Já vem aberta quando pode estar faltando um pedaço da música
+function dicas(avisos) {
+  if (!avisos.length) return [];
+  const d = el('details', 'dicas'), s = el('summary', '', 'Vale conferir '), l = el('ul'); d.open = avisos.some(a => a.startsWith('ATENÇÃO'));
+  s.append(el('span', '', `(${avisos.length} ${avisos.length === 1 ? 'dica' : 'dicas'})`)); l.append(...avisos.map(a => el('li', '', a.replace(/^ATENÇÃO:\s*/, '')))); d.append(s, l); return [d];
+}
 function converter() {
   if (!origem) return;
   try {
     const itens = [], numeros = lista => { const d = el('div', 'numeros'); for (const [n, r] of lista) { const c = el('div'); c.append(el('b', '', n), el('span', '', r)); d.append(c); } return d; };
-    if (origem.ahk) {
+    const pronto = window.Valkey && !origem.ahk && Motor.lerPronto(origem.bytes);
+    if (pronto) {
+      atual = {titulo: pronto.titulo || origem.nome.replace(/\.midi?$/i, ''), ahk: '', notas: pronto.notas};
+      itens.push(el('p', 'pronto', atual.titulo), numeros([[pronto.notas.length, 'notas']]), el('p', 'nota', 'Música preparada pelo Melodix: nome e BPM já vêm dela.'));
+    } else if (origem.ahk) {
       const s = Motor.simular(origem.ahk);
       atual = {titulo: s.nome || origem.nome.replace(/\.ahk$/i, ''), ahk: origem.ahk, notas: s.notas};
       itens.push(el('p', 'pronto', atual.titulo), numeros([[s.notas.length, 'notas']]), el('p', 'nota', 'Arquivo .ahk pronto: nome, teclado e BPM já vêm dele.'));
@@ -632,22 +1658,142 @@ function converter() {
         {teclas: +document.querySelector('[name=teclas]:checked').value, bpm: bpm >= 20 && bpm <= 400 ? bpm : null, nome: $('nome').value});
       atual = {titulo: r.titulo, ahk: r.ahk, notas: Motor.simular(r.ahk).notas};
       itens.push(el('p', 'pronto', r.titulo), numeros([[r.notas, 'notas lidas'], [r.tocam, 'vão tocar'], [r.pico + '/s', 'pico']]));
-      if (r.bpms.length) itens.push(el('p', 'nota', 'BPM do MIDI: ' + r.bpms.join(' → ')));
-      if (r.tocam < r.notas) itens.push(el('p', 'aviso', `${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`));
-      for (const a of r.avisos) itens.push(el('p', 'aviso', a));
+      const p = origem.partitura, bpms = p ? (bpm >= 20 && bpm <= 400 ? [] : p.andamento) : r.bpms;
+      if (bpms.length) itens.push(el('p', 'nota', (p ? 'BPM lido da partitura: ' : 'BPM do MIDI: ') + bpms.join(' → ')));
+      const avisos = p ? p.avisos.filter(a => !bpm || !/BPM/.test(a)) : [...r.avisos];
+      if (r.tocam < r.notas) avisos.unshift(`${r.notas - r.tocam} nota(s) a menos: notas quase simultâneas na mesma tecla ou acorde apertado demais.`);
+      itens.push(...dicas(avisos));
     }
-    mostrar(itens, true);
+    mostrar(itens, true); historico();
   } catch (e) { falhou(e); }
 }
-async function receber(f) {
+// tudo que converte fica no histórico do valkey-luz, para trocar de música dentro do jogo. O id vem do arquivo: mudar nome ou BPM troca a mesma linha
+function historico() {
+  const guardar = window.Valkey ? Valkey.guardar && ((...a) => Valkey.guardar(...a)) : window.MelodixApp?.historico && ((...a) => MelodixApp.historico(...a));
+  if (!guardar || !atual.notas.length) return;
+  if (!origem.id) {
+    let a = 0x811c9dc5, b = 0x1b873593;
+    for (const c of origem.bytes) { a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ b >>> 15; }
+    origem.id = [a, b, origem.bytes.length].map(n => (n >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+  if (origem.voltou && localStorage.guardada === origem.id) return;       // só reabriu o app: já foi antes
+  guardar(origem.id, atual.titulo, atual.notas.map(n => n.join()).join(";"));
+}
+
+// ---- partitura: lida aqui mesmo por leitor/leitor.js ----
+let leitura = null;
+const PARTITURA = /\.(pdf|png|jpe?g|webp|bmp)$/i, temLeitor = 'Suspending' in WebAssembly && /^https?:$/.test(location.protocol);
+function parar() { if (leitura) window.melodixVisual?.quieto(false); leitura?.fim(); leitura = null; }
+async function abrirPdf(f, conta) {
+  const pdfjs = await import(new URL('leitor/pdf.min.mjs', location.href)).catch(() => { throw new Motor.Aviso(window.MelodixApp ? 'O leitor de PDF não abriu neste celular. Atualize o Android System WebView na Play Store e tente de novo.' : 'Não consegui baixar o leitor de PDF. Confira a internet e tente de novo.'); }); pdfjs.GlobalWorkerOptions.workerSrc = new URL('leitor/pdf.worker.min.mjs', location.href).href;
+  let doc;
+  try { doc = await pdfjs.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false}).promise; }
+  catch (e) { throw new Motor.Aviso(e.name === 'PasswordException' ? 'Esse PDF tem senha. Tire a senha e tente de novo.' : 'Não consegui abrir esse PDF. Ele pode estar incompleto.'); }
+  const paginas = [], textos = []; let origem = null;
+  for (let n = 1; n <= doc.numPages; n++) {
+    conta(n, doc.numPages);
+    const pag = await doc.getPage(n), t = pag.getViewport({scale: 1}), v = pag.getViewport({scale: Math.min(3300 / t.width, 4600 / t.height)});
+    const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    const x = c.getContext('2d', {alpha: false}); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await pag.render({canvasContext: x, canvas: c, viewport: v, intent: window.MelodixApp ? 'print' : 'display'}).promise;       // print: desenha mesmo com a tela apagada
+    const b = await new Promise(r => c.toBlob(r, 'image/png'));
+    if (!b) throw new Error('memory: canvas');
+    paginas.push(new Uint8Array(await b.arrayBuffer()));
+    textos.push((await pag.getTextContent()).items.map(i => i.str + (i.hasEOL ? '\n' : '')).join(''));
+    if (origem === null) {       // PDF feito de fotos: quantos pixels reais existem por pixel desenhado
+      const ops = await pag.getOperatorList({intent: window.MelodixApp ? 'print' : 'display'}), O = pdfjs.OPS, pilha = []; let a = [1, 0, 0, 1];
+      const vezes = ([p, q, r, s], [t1, t2, t3, t4]) => [p * t1 + r * t2, q * t1 + s * t2, p * t3 + r * t4, q * t3 + s * t4];
+      ops.fnArray.forEach((fn, i) => {
+        const g = ops.argsArray[i];
+        if (fn === O.save) pilha.push(a); else if (fn === O.restore) a = pilha.pop() || a; else if (fn === O.transform) a = vezes(a, g);
+        else if (fn === O.paintImageXObject && origem === null) { const l = Math.hypot(a[0], a[1]); if (l > .8 * t.width) origem = g[1] / (l * v.scale); }
+      });
+    }
+    pag.cleanup(); c.width = c.height = 0;
+  }
+  await doc.loadingTask.destroy();
+  return {nome: f.name, paginas, textos, origem};
+}
+const novoLeitor = () => new Worker('leitor/leitor.js', {type: 'module'});
+let adiantado = null;
+const dispensar = () => { adiantado?.terminate(); adiantado = null; };       // no app, o leitor já vai abrindo enquanto a pessoa escolhe o arquivo
+if (window.MelodixApp) { $('escolher').addEventListener('click', () => { if (!leitura) adiantado = adiantado || novoLeitor(); }); $('arquivo').addEventListener('cancel', dispensar); }
+async function lerPartitura(arquivos) {
+  parar();
+  if (window.Valkey) throw new Motor.Aviso('PDF e print se convertem no Melodix Mobile. Depois, a música aparece sozinha na aba Histórico.');
+  if (!temLeitor) throw new Motor.Aviso(location.protocol === 'file:' ? 'Para ler PDF ou print, abra o Melodix pelo site.' : 'Este navegador está antigo para ler partitura. Atualize o Chrome (ou o Edge) e tente de novo.');
+  if (arquivos.reduce((s, f) => s + f.size, 0) > 150e6) throw new Motor.Aviso('São arquivos demais de uma vez. Divida a música em partes.');
+  atual = origem = null;
+  const caixa = el('div', 'lendo'), texto = el('p', 'pronto', 'Preparando'), barra = el('progress'), nota = el('p', 'nota'), cancelar = el('button', 'botao', 'Cancelar');
+  cancelar.type = 'button'; caixa.append(texto, barra, nota, cancelar); mostrar([caixa], false); rolar();
+  const eu = {}, inicio = Date.now(); leitura = eu; window.melodixVisual?.quieto(true);
+  const acabou = new Promise((sim, nao) => {
+    eu.fim = () => { eu.w?.terminate(); try { localStorage.removeItem('nucleo'); localStorage.removeItem('lendo'); } catch { } clearInterval(eu.relogio); if (window.MelodixApp) MelodixApp.lendo(false); else aoTocar(false); sim(null); };
+    let pediu = 0;       // um esbarrão não pode jogar fora minutos de leitura
+    cancelar.onclick = () => {
+      const faz = Date.now() - pediu;
+      if (faz < 500) return;
+      if (faz > 5000) { pediu = Date.now(); cancelar.textContent = 'Toque de novo para cancelar'; setTimeout(() => { cancelar.textContent = 'Cancelar'; }, 5000); return; }
+      parar(); mostrar([Object.assign(el('div', 'vazio'), {innerHTML: '<b>Leitura cancelada</b>Escolha um arquivo para começar.'})], false); };
+    (async () => {
+      if (!window.MelodixApp && !(await caches.open('melodix-leitor-1').then(c => c.keys()).catch(() => [])).length) {
+        texto.textContent = 'Falta baixar o leitor de partitura'; barra.hidden = true;
+        nota.textContent = 'São cerca de 240 MB, só na primeira vez. Use o Wi-Fi. Depois ele fica guardado no aparelho.';
+        const baixar = el('button', 'botao forte', 'Baixar e ler'); baixar.type = 'button'; caixa.insertBefore(baixar, cancelar);
+        await new Promise(r => { baixar.onclick = r; }); baixar.remove(); barra.hidden = false; navigator.storage?.persist?.();
+      }
+      if (window.MelodixApp) MelodixApp.lendo(true); else aoTocar(true);       // no app a leitura segue com a tela apagada
+      eu.relogio = setInterval(() => { const s = Math.round((Date.now() - inicio) / 1000); nota.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${window.MelodixApp ? 'Pode sair desta tela: a leitura continua e o celular avisa no fim.' : 'Deixe esta tela aberta. Pode levar alguns minutos por página.'}`; }, 1000);
+      if (window.MelodixApp) { eu.w = adiantado || novoLeitor(); adiantado = null; }       // já vai abrindo enquanto o PDF é desenhado
+      const prontos = [];
+      for (const f of arquivos) prontos.push(/\.pdf$/i.test(f.name) ? await abrirPdf(f, (n, t) => { texto.textContent = `Abrindo o PDF: página ${n} de ${t}`; }) : {nome: f.name, bytes: new Uint8Array(await f.arrayBuffer())});
+      if (leitura !== eu) return;
+      // vários pedaços por vez; se a última leitura derrubou o app ou se faltar memória no meio, um pedaço por vez
+      let refazendo = false, umSo = false; try { umSo = localStorage.lendo === '1'; localStorage.lendo = '1'; } catch { }
+      const abrirLeitor = () => {
+      eu.w = eu.w || novoLeitor();
+      eu.w.onerror = e => nao(new Error(e.message || 'worker'));
+      eu.w.onmessage = ({data: m}) => {
+        if (m.nucleo) return MelodixApp.nucleo(m.nucleo, m.b64);
+        if (m.falha && m.motivo !== 'rede' && !refazendo) { console.error(m.falha); umSo = refazendo = true; eu.w.terminate(); eu.w = null; texto.textContent = 'Preparando de novo, com menos memória'; barra.value = 0; return abrirLeitor(); }
+        if (m.baixando) { texto.textContent = `Baixando o leitor: ${Math.round(m.baixando / 1e6)} de ${Math.round(m.total / 1e6)} MB`; barra.value = m.baixando / m.total; }
+        else if (m.texto) { texto.textContent = m.texto.replace('HOMR: ', 'Lendo a ').replace(' topo', ', parte de cima').replace(' base', ', parte de baixo'); barra.value = m.progresso; if (window.MelodixApp) MelodixApp.andamento(texto.textContent, Math.round(m.progresso * 100) || 0); }
+        else if (m.fim) sim(m.fim);
+        else if (m.falha) { console.error(m.falha); nao(new Motor.Aviso({memoria: 'Faltou memória neste aparelho para ler a partitura. Feche outros apps ou converta no Melodix do PC.', rede: 'A internet caiu enquanto baixava o leitor. Tente de novo: ele continua de onde parou.'}[m.motivo] || 'O leitor falhou nesta partitura. Tente um print com mais zoom.')); }
+      };
+      // vários núcleos pelo próprio Android; se isso derrubou o app duas vezes seguidas neste aparelho, volta ao caminho antigo
+      let quedas = 0; try { quedas = +localStorage.nucleo || 0; } catch { }
+      const nativo = !!window.MelodixApp?.nucleo && !refazendo && quedas < 2;
+      if (nativo) try { localStorage.nucleo = quedas + 1; } catch { }
+      eu.w.postMessage({arquivos: prontos, leve: (navigator.deviceMemory || 8) <= 4, umSo, nativo});
+      };
+      abrirLeitor();
+    })().catch(nao);
+  });
   try {
+    const r = await acabou;
+    if (leitura !== eu || !r) return;
+    if (r.erro) throw Object.assign(new Motor.Aviso(r.erro), r.piano === false ? {titulo: 'Isso não é de piano'} : {});
+    window.melodixRegistro = r.registro;       // para suporte: o que o leitor anotou
+    origem = {nome: arquivos[0].name, bytes: r.midi, ahk: null, partitura: r}; converter();
+    if (atual) try { localStorage.ultima = JSON.stringify({nome: origem.nome, midi: b64(r.midi), partitura: {andamento: r.andamento, avisos: r.avisos}}); } catch { }     // foram minutos de leitura: não se perde se o app fechar
+  } finally { if (leitura === eu) { if (window.MelodixApp) MelodixApp.terminou(atual ? atual.titulo : ''); parar(); } }
+}
+const rolar = () => $('resultado').scrollIntoView({behavior: 'smooth', block: 'center'});       // o resultado nasce abaixo da tela, e quem é novo não acha
+async function receber(f, varios = [f]) {
+  try {
+    if (varios.every(a => PARTITURA.test(a.name))) return await lerPartitura(varios);
+    dispensar();
+    if (varios.length > 1) throw new Motor.Aviso('Só dá para juntar prints e PDFs. Escolha um MIDI por vez.');
+    parar();
     if (f.size > 20e6) throw new Motor.Aviso('Esse arquivo é grande demais para ser um MIDI ou .ahk.');
     const bytes = new Uint8Array(await f.arrayBuffer()), ahk = /\.ahk(\.txt)?$/i.test(f.name) || (bytes[0] === 0xef && bytes[1] === 0xbb);
-    if (/\.(pdf|png|jpe?g|webp|heic)$/i.test(f.name)) throw new Motor.Aviso('Print e PDF só dá para ler no Melodix do PC. Converta lá e abra o .ahk aqui.');
+    if (/\.hei[cf]$/i.test(f.name)) throw new Motor.Aviso('Foto HEIC não abre aqui. Tire um print dela e use o print.');
     origem = {nome: f.name, bytes, ahk: ahk ? new TextDecoder().decode(bytes) : null}; converter();
   } catch (x) { origem = null; falhou(x); }
+  finally { if (!leitura) rolar(); }
 }
-$('arquivo').onchange = e => { const f = e.target.files[0]; if (f) receber(f).finally(() => { e.target.value = ''; }); };
+$('arquivo').onchange = e => { const f = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, 'pt', {numeric: true})); if (f.length) receber(f[0], f).finally(() => { e.target.value = ''; }); };
 let espera; const mudou = () => { clearTimeout(espera); espera = setTimeout(converter, 250); };
 $('nome').oninput = $('bpm').oninput = mudou;
 for (const r of document.querySelectorAll('[name=teclas]')) r.onchange = converter;
@@ -660,20 +1806,33 @@ $('ver').onclick = () => {
 };
 $('voltar').onclick = () => history.state?.piano ? history.back() : melodixPiano.fechar();
 addEventListener('popstate', () => melodixPiano.fechar());      // o botão voltar do celular fecha o piano
+/** Trocar de aba ou de música com o piano aberto fecha ele primeiro: senão a tela fica na música antiga. */
+function sairDoPiano(depois) {
+  if (!document.body.classList.contains('ver-piano')) return depois();
+  melodixPiano.fechar();
+  if (!history.state?.piano) return depois();
+  addEventListener('popstate', () => setTimeout(depois, 50), {once: true}); history.back();
+}
+document.addEventListener('click', e => { if (document.body.classList.contains('ver-piano') && e.target.closest?.('#abas [data-aba=converter], #abas [data-aba=historico]')) sairDoPiano(() => scrollTo(0, 0)); });
 addEventListener('resize', () => {
   if (!document.body.classList.contains('ver-piano') || $('piano-rolo').clientWidth === largura) return;
   largura = $('piano-rolo').clientWidth; melodixPiano.remontar();
 });
-$('baixar').onclick = () => {
-  if (!atual) return;
-  if (window.MelodixApp) return MelodixApp.salvar(atual.titulo, atual.ahk);
-  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([atual.ahk], {type: 'application/octet-stream'}));
-  a.href = u; a.download = atual.titulo + '.ahk'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-};
+const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+const midi = () => Motor.paraMidi(atual.notas, atual.titulo);
+function baixar(nome, bytes) {
+  if (window.MelodixApp) return MelodixApp.salvar(nome, b64(bytes));
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}));
+  a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+$('baixar').onclick = () => { if (atual) baixar(atual.titulo + '.ahk', new TextEncoder().encode(atual.ahk)); };
+$('mid').onclick = () => { if (atual) baixar(atual.titulo + '.mid', midi()); };
 // dentro do valkey-luz (Android): a música vai para a barra que toca no jogo
 if (window.Valkey) {
-  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo';
-  $('jogo').hidden = false; $('baixar').hidden = $('teclado').hidden = true;
+  $('logo').src = 'icone.png'; $('aba-ajuda').textContent = 'Como usar'; document.querySelector('[data-aba=converter]').textContent = 'Tocar';
+  document.title = $('marca').textContent = 'valkey-luz'; $('lema').textContent = 'Do MIDI para o piano do jogo'; $('escolher').textContent = 'Escolher MIDI ou .ahk'; $('arquivo').multiple = false;
+  $('ajuda').textContent = 'Tem só o PDF ou print? Converta no Melodix Mobile: a música aparece sozinha na aba Histórico.';
+  $('jogo').hidden = false; $('baixar').hidden = $('mid').hidden = $('teclado').hidden = true;
   $('ver').textContent = 'Ouvir antes'; $('ver').classList.remove('forte');
   $('sobre').textContent = 'Tocar no jogo abre o Roblox com uma barrinha. Com o piano aberto, aperte Tocar nela: o app acha as teclas sozinho.';
   let ultima = '';
@@ -683,34 +1842,93 @@ if (window.Valkey) {
   $('preparo').hidden = $('rodape').hidden = false;
   window.valkeyEstado = () => {
     const s = JSON.parse(Valkey.estado());
-    $('permissao').textContent = s.ativo ? 'Permissão ativada. Tudo pronto para tocar.' : 'Falta ativar a permissão para o app tocar as teclas no jogo.';
+    $('permissao').textContent = s.ativo ? 'Ativado. Tudo pronto para tocar.' : 'Falta ativar para o app tocar as teclas no jogo.';
     $('ativar').hidden = s.ativo; $('leve').checked = s.leve; $('versao').textContent = 'valkey-luz ' + s.versao + '.';
     if (s.ultima && !atual && !origem) {
-      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
+      ultima = s.ultima; $('resultado').replaceChildren(el('p', 'nota', TESTES.some(t => t.titulo === ultima) ? 'Pronta para testar' : 'Última música'), el('p', 'pronto', ultima)); $('jogo').disabled = false;
     }
   };
+  // a aba Histórico: a mesma lista da janela ♫ do jogo
+  if (Valkey.historico) {
+    const aba = el('button', '', 'Histórico'); aba.type = 'button'; aba.dataset.aba = 'historico'; aba.setAttribute('aria-pressed', 'false');
+    document.querySelector('[data-aba=converter]').after(aba); $('abas').classList.add('quatro');
+    const faz = q => { const s = (Date.now() - q) / 1000, r = new Intl.RelativeTimeFormat('pt-BR', {numeric: 'auto'}); return s < 60 ? 'agora' : s < 3600 ? r.format(-Math.floor(s / 60), 'minute') : s < 86400 ? r.format(-Math.floor(s / 3600), 'hour') : r.format(-Math.floor(s / 86400), 'day'); };
+    const sair = () => { document.body.classList.remove('ver-historico'); aba.setAttribute('aria-pressed', 'false'); document.querySelector('[data-aba=converter]').setAttribute('aria-pressed', 'true'); };
+    const usar = (titulo, dados, nota) => {
+      parar(); origem = null; atual = {titulo, ahk: '', notas: dados.split(';').map(x => x.split(',').map(Number))};
+      mostrar([el('p', 'pronto', titulo), el('p', 'nota', nota)], true); sair(); sairDoPiano(rolar);
+    };
+    document.addEventListener('click', e => {      // test drive das boas-vindas
+      const t = TESTES[e.target.closest?.('[data-teste]')?.dataset.teste]; if (!t) return;
+      melodixVisual.fecharAjuda(); usar(t.titulo, t.dados, 'Pronta. Toque em Ouvir antes para escutar aqui, ou em Tocar no jogo para ir ao Roblox.');
+    });
+    window.valkeyHistorico = () => {
+      if (!document.body.classList.contains('ver-historico')) return;
+      const l = JSON.parse(Valkey.historico()), [emoji, cor] = window.valkeyFavorita || ['❤️', '#ff4d5e'];
+      $('hist-lista').replaceChildren(...l.map(m => {
+        const d = el('div', 'hist'), c = el('button', 'cor', m.favorita ? emoji : '♡'), a = el('button', 'abre'), seg = Math.floor(m.dura / 1000);
+        c.type = a.type = 'button'; c.setAttribute('aria-label', (m.favorita ? 'Tirar das favoritas: ' : 'Favoritar ') + m.titulo); if (m.favorita) d.style.borderColor = cor;
+        a.append(el('b', '', m.titulo), el('small', '', `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}, ${m.notas} notas, ${m.teste ? 'para testar' : faz(m.quando)}`));
+        c.onclick = () => { Valkey.favoritar(m.id, !m.favorita); valkeyHistorico(); };
+        a.onclick = () => {
+          const n = Valkey.musica(m.id); if (!n) return valkeyHistorico();
+          usar(m.titulo, n, `Do histórico: ${m.notas} notas.`);
+        };
+    const x = el('button', 'lixo'), LIXO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    if (!m.fixa) {       // as do test drive ficam sempre na lista
+      x.type = 'button'; x.innerHTML = LIXO; x.title = 'Apagar da lista'; x.setAttribute('aria-label', 'Apagar da lista: ' + m.titulo);
+      x.onclick = () => {
+        if (!x.classList.contains('certeza')) { x.classList.add('certeza'); x.textContent = 'Apagar?'; setTimeout(() => { x.classList.remove('certeza'); x.innerHTML = LIXO; }, 4000); return; }
+        Valkey.apagar(m.id);
+        if (!atual && !origem) { ultima = ''; $('resultado').innerHTML = '<div class="vazio"><b>Nenhuma música ainda</b>Escolha um arquivo para começar.</div>'; $('jogo').disabled = true; }
+        valkeyEstado();
+      };
+    }
+        d.append(c, a); if (Valkey.apagar && !m.fixa) d.append(x); return d;
+      }));
+      if (!l.length) $('hist-lista').append(Object.assign(el('div', 'vazio'), {innerHTML: '<b>Nenhuma música ainda</b>Converta uma no Melodix Mobile ou abra um MIDI na aba Tocar.'}));
+    };
+    aba.addEventListener('click', () => setTimeout(() => { scrollTo(0, 0); valkeyHistorico(); }));
+    const estado = valkeyEstado; window.valkeyEstado = () => { estado(); valkeyHistorico(); };       // voltou ao app: pode ter chegado música nova
+    window.valkeySairHistorico = sair;
+  }
   valkeyEstado();
-  window.valkeyAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
+  window.valkeyAbrir = (nome, b64) => { window.valkeySairHistorico?.(); if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
 // dentro do Melodix Mobile (Android)
 if (window.MelodixApp) {
-  $('lema').textContent = 'Do MIDI para o piano, no celular';
-  $('baixar').textContent = 'Salvar .ahk'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
-  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo, atual.ahk); };
-  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo, atual.ahk); };
+  document.title = $('marca').textContent = 'Melodix Mobile';
+  $('mid').textContent = 'Salvar .mid'; $('baixar').textContent = 'Salvar .ahk para o PC'; $('enviar').hidden = false; $('jogo').textContent = 'Abrir no valkey-luz';
+  $('enviar').onclick = () => { if (atual) MelodixApp.compartilhar(atual.titulo + '.mid', b64(midi())); };
+  $('jogo').onclick = () => { if (atual) MelodixApp.valkey(atual.titulo + '.mid', b64(midi())); };
   window.melodixEstado = () => {
     const tem = MelodixApp.temValkey(); $('jogo').hidden = !tem;
-    $('sobre').textContent = tem ? 'O .ahk toca no computador com Windows. Para tocar no jogo do celular, abra no valkey-luz.' : 'O .ahk toca no jogo do computador com Windows. Para tocar no jogo do celular, use também o app valkey-luz.';
+    $('sobre').textContent = tem ? 'Abrir no valkey-luz manda a música pronta para tocar no jogo.' : 'Para tocar no jogo do celular, abra o .mid no app valkey-luz.';
   };
   melodixEstado();
+  window.melodixGuardou = (id, ok) => {
+    if (!ok || origem?.id !== id) return;
+    try { localStorage.guardada = id; } catch { }
+    if (atual && !$('no-historico')) { const p = el('p', 'nota', 'Guardada no valkey-luz: no jogo, toque em ♫ na barrinha para escolher.'); p.id = 'no-historico'; $('resultado').append(p); }
+  };
   window.melodixAbrir = (nome, b64) => { if (history.state?.piano) history.back(); receber(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], nome)); };
 }
+if (!window.Valkey) try {
+  const u = JSON.parse(localStorage.ultima || 'null');
+  if (u) {
+    origem = {nome: u.nome, bytes: Uint8Array.from(atob(u.midi), c => c.charCodeAt(0)), ahk: null, partitura: u.partitura, voltou: true}; converter();
+    if (atual) $('resultado').prepend(el('p', 'nota', 'Última partitura lida'));
+  }
+} catch { }
 // site aberto no navegador do celular: instala na tela inicial, sem baixar APK
 let instalador = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; $('instalar').hidden = false; });
 addEventListener('appinstalled', () => { $('instalar').hidden = true; });
 $('instalar').onclick = async () => { if (!instalador) return; instalador.prompt(); await instalador.userChoice; instalador = null; $('instalar').hidden = true; };
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.MelodixApp && !window.Valkey && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!crossOriginIsolated && !origem && !leitura && !sessionStorage.nucleos) { sessionStorage.nucleos = 1; location.reload(); } });
+}
 })();
 </script>
 </body>

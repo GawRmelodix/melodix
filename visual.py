@@ -1,6 +1,7 @@
 """Aparência do Melodix: tema, CSS e os trechos de HTML da tela."""
 import base64
 import io
+import re
 from html import escape
 
 import gradio as gr
@@ -43,7 +44,6 @@ footer{display:none!important}
 @media(prefers-reduced-motion:reduce){.barras i{animation:none}}
 #logs{align-self:center;width:auto;min-width:0;background:none;border:none;box-shadow:none;color:var(--suave);font-weight:400;text-decoration:underline}
 .pronto{margin:0 0 12px;font-weight:600;color:var(--texto);overflow-wrap:anywhere}
-.aviso{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#3a2f17;color:#ffe2a3;font-size:14px;overflow-wrap:anywhere}
 .nota{margin:10px 0 0;color:var(--suave);font-size:13px;overflow-wrap:anywhere}
 .fila{margin:0;padding-left:22px;color:var(--suave);font-size:14px;overflow-wrap:anywhere}
 .teclas{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--suave);font-size:13px}
@@ -54,9 +54,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--azul)!important
 
 TOPO = """<div id="topo"><img src="data:image/webp;base64,{logo}" alt="">
 <div><h1>Melodix</h1><p>Sua música, do seu jeito</p></div>
-<nav id="abas" aria-label="Partes do Melodix"><button type="button" data-aba="converter" aria-pressed="true">Converter</button>
+<nav id="abas" class="quatro" aria-label="Partes do Melodix"><button type="button" data-aba="converter" aria-pressed="true">Converter</button>
+<button type="button" data-aba="historico" aria-pressed="false">Histórico</button>
 <button type="button" data-aba="personalizar" aria-pressed="false">Personalização</button>
-<button type="button" data-aba="ajuda">Achar partituras</button></nav><span class="versao">v{versao}</span></div>"""
+<button type="button" data-aba="ajuda">Como usar</button></nav><span class="versao">v{versao}</span></div>"""
 
 
 def topo(versao):
@@ -68,7 +69,11 @@ def topo(versao):
 
 
 VAZIO = """<div class="vazio"><b>Nenhuma música convertida ainda</b>
-<span>Adicione a partitura e clique em Converter, ou escolha um MIDI.</span></div>"""
+<span>Adicione a partitura e clique em Converter, ou escolha um MIDI. Quer só testar? Abra o Histórico.</span></div>"""
+
+HISTORICO = """<h2>Histórico</h2><p class="nota">Tudo que você converte fica aqui, junto das de teste. Clique na música para usar, ou no coração para favoritar. A lixeira tira só do Melodix: o seu arquivo continua onde está.</p>"""
+LISTA = """<input id="hist-busca" type="search" placeholder="Procurar música" aria-label="Procurar música" autocomplete="off" hidden>
+<div id="hist-lista"></div><p class="nota" id="hist-nada" hidden>Nenhuma música com esse nome.</p>"""
 
 CONVERTENDO = """<div class="convertendo" role="status"><span class="barras" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
 <span><b>Convertendo...</b> Pode levar alguns minutos. Não feche o Melodix.</span></div>"""
@@ -107,6 +112,22 @@ def falhou(mensagem, titulo=None):
             f"<p>{escape(mensagem)}</p>{ajuda}</div>")
 
 
+def dicas(avisos):
+    """O que vale conferir, numa caixinha à parte. Já vem aberta quando pode estar faltando um pedaço da música."""
+    if not avisos:
+        return ""
+    aberta = " open" if any(str(a).startswith("ATENÇÃO") for a in avisos) else ""
+    itens = "".join(f"<li>{escape(re.sub('^ATENÇÃO: *', '', str(a)))}</li>" for a in avisos)
+    return (f'<details class="dicas"{aberta}><summary>Vale conferir <span>({len(avisos)} {"dica" if len(avisos) == 1 else "dicas"})'
+            f"</span></summary><ul>{itens}</ul></details>")
+
+
+def do_historico(m, texto):
+    seg = m["dura"] // 1000
+    return (f'<p class="pronto">{escape(m["titulo"])}</p><div class="numeros"><div><b>{m["notas"]}</b><span>notas</span></div>'
+            f'<div><b>{seg // 60}:{seg % 60:02d}</b><span>duração</span></div></div><p class="nota">{escape(texto)}</p>')
+
+
 def resultado(titulo, i):
     avisos = list(i["avisos"])
     if i["confirmadas"] < i["notas"]:
@@ -121,9 +142,11 @@ def resultado(titulo, i):
     if i.get("andamento"):
         html += (f'<p class="andamento"><span>BPM {"do MIDI" if midi else "da partitura"}</span>'
                  f'{" → ".join(map(str, i["andamento"]))}</p>')
-    html += "".join(f'<p class="aviso">{escape(str(a))}</p>' for a in avisos)
     if i["presas"]:
-        html += f'<p class="aviso">{i["presas"]} tecla(s) podem ficar presas.</p>'
+        avisos.append(f"{i['presas']} tecla(s) podem ficar presas.")
+    if not i["salvo"]:                       # sem isso a pessoa perde o arquivo achando que salvou
+        avisos = [f"ATENÇÃO: {a}" if str(a).startswith("Não consegui salvar") else a for a in avisos]
+    html += dicas(avisos)
     if i["salvo"]:
         html += f'<p class="nota">Salvo em {escape(i["salvo"])}</p>'
     return html if midi else html + '<p class="nota">A leitura pode errar notas ou ritmo. Ouça e confira.</p>'

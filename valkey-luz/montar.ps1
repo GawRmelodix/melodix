@@ -12,6 +12,7 @@ if (Test-Path $o) { Remove-Item $o -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory "$o\assets", "$o\classes", "$o\dex", "$o\res" | Out-Null
 Invoke-Etapa 'pagina' { & $Python "$aqui\..\web\gerar.py" }
 Copy-Item "$aqui\..\docs\index.html" "$o\assets"
+if (Test-Path "$aqui\assets") { Copy-Item "$aqui\assets\*" "$o\assets" }      # valkey-luz: as músicas de teste
 if ($App -eq 'melodix-mobile') { Invoke-Etapa 'leitor' { & $Python "$aqui\..\web\pecas.py" "$o\extra\assets\leitor" } }      # lê PDF e print sem internet
 Invoke-Etapa 'imagens' { & $Python "$aqui\..\web\imagens.py" "$o\extra\assets\padrao" }      # papel de parede e olhos do visual padrão
 Copy-Item "$aqui\res\*" "$o\res" -Recurse

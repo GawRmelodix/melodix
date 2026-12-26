@@ -23,7 +23,7 @@ Converte print, PDF e MIDI e toca no jogo. 398 MB.
 Os links baixam sempre a versão mais nova. As novidades ficam em [*Releases*](https://github.com/GawRmelodix/melodix/releases/latest).
 
 <!-- guias -->
-**📌 Tutoriais com prints:** [no celular](https://github.com/GawRmelodix/melodix#usar-no-celular) · [ativar o valkey-luz](https://github.com/GawRmelodix/melodix#ativar-o-valkey-luz) · [no computador](https://github.com/GawRmelodix/melodix#usar-o-programa-pronto-windows)
+**📌 Tutoriais com prints:** [Melodix Mobile](https://github.com/GawRmelodix/melodix/issues/1) · [valkey-luz](https://github.com/GawRmelodix/melodix/issues/2) · [Melodix para PC](https://github.com/GawRmelodix/melodix/issues/3)
 
 ## ⚠️ A música saiu MUITO (mas MUITO) diferente?
 

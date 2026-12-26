@@ -43,11 +43,11 @@ O Android não deixa um app tocar na tela de outro sem autorização. O valkey-l
 
 <img src="tutorial/passo-2.png" width="480" alt="Passo 2: Toque 7 vezes em Número de compilação. No Samsung, entre antes em Informações do software. No Xiaomi, o nome é Versão do sistema. Depois volte ao valkey-luz e toque em Ativar de novo.">
 
-<img src="tutorial/passo-3.png" width="480" alt="Passo 3: Desça até Depuração por Wi-Fi, ligue o botão e toque no nome. Em Xiaomi, Redmi e POCO, ligue também Depuração USB (Configurações de segurança).">
+<img src="tutorial/passo-3.png" width="480" alt="Passo 3: Desça até Depuração por Wi-Fi, ligue o botão e toque no nome. Em Xiaomi, Redmi e POCO, ligue também Depuração USB e Depuração USB (Configurações de segurança).">
 
 <img src="tutorial/passo-4.png" width="480" alt="Passo 4: Toque em Parear o dispositivo com um código de pareamento. Decore os 6 números e não feche a janela.">
 
-<img src="tutorial/passo-5.png" width="480" alt="Passo 5: Puxe a barra de cima, toque em Digitar o código, escreva os 6 números e toque em Enviar.">
+<img src="tutorial/passo-5.png" width="480" alt="Passo 5: Puxe a barra de cima. No aviso do valkey-luz, toque na setinha, depois em Digitar o código, escreva os 6 números e toque em Enviar.">
 
 Deixe a depuração ligada enquanto joga: em alguns celulares, desligá-la para a música. Quando terminar, pode desligar. Se o celular reiniciar, toque em **Ativar** e ligue a depuração de novo; quase sempre o código não é mais pedido.
 

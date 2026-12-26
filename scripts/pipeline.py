@@ -447,6 +447,25 @@ def _avisos_de_corte(g, nome, modo="auto"):
     return avisos
 
 
+def _clarear(g):
+    """Papel cinza (modo escuro do navegador): volta a preto no branco. None se não for o caso."""
+    if _folhas(g, "1")[0]:
+        return None
+    soma = np.convolve(np.bincount(g.ravel(), minlength=256), np.ones(9), "same")
+    papel = 110 + int(np.argmax(soma[110:201]))
+    if soma[papel] < .15 * g.size:
+        return None
+    folha = np.abs(g.astype(np.int16) - papel) <= 4
+    ys, xs = np.flatnonzero(folha.mean(1) > .3), np.flatnonzero(folha.mean(0) > .2)
+    if not len(ys) or not len(xs):
+        return None
+    tinta = float(np.percentile(g[ys][:, xs], .5))
+    if papel - tinta < 20:
+        return None
+    novo = np.clip(255 - (papel - 3 - g.astype(np.float32)) * 255 / (papel - 3 - tinta), 0, 255).astype(np.uint8)
+    return novo if len(_pautas_pdf(novo)) >= 2 else None
+
+
 def _folhas_de_print(g, nome, modo, avisos):
     if modo in ("2", "3"):      # escolha manual: sempre n folhas, da esquerda para a direita
         inteira = _folhas_de_print(g, nome, "1", avisos)[0]
@@ -477,6 +496,11 @@ def preprocessar(files, modo, pasta, progress, origens=None, fracas=None):
             if (g < 180).mean() < .0005:
                 avisos.append(f"{nome}: página em branco, ignorada.")
                 continue
+            claro = None if pdf else _clarear(g)
+            if claro is not None:
+                g = claro
+                avisos.append(f"{nome}: print no modo escuro. O site pode ter apagado repetições e notas. "
+                              "Para sair completo, desligue o modo escuro e tire outro print.")
             efetivo = _modo_efetivo(g, modo)        # decidido por arquivo/página
             if pdf:                                 # PDF: separa as folhas pelas pautas
                 if efetivo in ("2", "3"):
@@ -488,7 +512,8 @@ def preprocessar(files, modo, pasta, progress, origens=None, fracas=None):
             else:
                 folhas = [(p, papel) for rec, papel in _folhas_de_print(g, nome, efetivo, avisos)
                           for p in _separar_paginas(rec, efetivo)]
-            avisos += _avisos_de_corte(g, nome, efetivo if efetivo == "1" else "auto")
+            if claro is None:           # o modo escuro apaga pedaços das linhas: a contagem de pautas mentiria
+                avisos += _avisos_de_corte(g, nome, efetivo if efetivo == "1" else "auto")
             for rec, papel in folhas:
                 fraca = False       # poucos pixels reais por linha: a página ganha leituras extras
                 if pdf:
@@ -1290,9 +1315,15 @@ def run(script, *args, **env):
     return r.stdout
 
 
+def _sem_nome_de_print(s):
+    """"Screenshot_20261225_204723_Samsung Browser" não diz nada: vira "Partitura 25-12 20h47"."""
+    return re.sub(r"(?i)^(?:screenshot|captura(?: de tela)?|print|img)[ _-]*[0-9]{4}-?([0-9]{2})-?([0-9]{2})[ _-]+([0-9]{2})[-.h]?([0-9]{2}).*$",
+                  r"Partitura \2-\1 \3h\4", s)
+
+
 def title_of(filename):
     s = re.sub(r"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|(?=[a-fA-F]*\d)[0-9a-fA-F]{8,})[-_]", "",
-               Path(filename).stem)
+               _sem_nome_de_print(re.sub(r"(?i)(?<=.)\.midi?$", "", Path(filename).stem)))      # "x.mid.rtx" do navegador da Samsung
     s = s.replace("___", " - ").replace("_", " ")
     s = " ".join(re.sub(r"[^\w\- ]", "", s).split())
     s = " ".join(w[:1].upper() + w[1:] for w in s.split())[:80].strip() or "Musica"

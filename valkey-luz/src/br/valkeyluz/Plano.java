@@ -14,7 +14,7 @@ import java.util.List;
  */
 final class Plano {
     static final int DEDOS = 10;
-    private static final int FOLGA = 25, MINIMO = 30, REPETIR = 25, MAIS_LONGO = 8000, ACORDE_LEVE = 6;
+    private static final int FOLGA = 25, MINIMO = 30, REPETIR = 25, SOLTA = 75, MAIS_LONGO = 8000, ACORDE_LEVE = 6;
     private static final int MESMO_ACORDE = 17; // o conversor deixa 16 ms entre as pretas e as brancas de um acorde, e pelo menos 18 entre acordes
 
     static final class Nota {
@@ -43,9 +43,11 @@ final class Plano {
             while (a > Teclado.ATE) a -= 12;
             long ini = Math.max(d[1], ultimo);
             Nota antes = tecla[a];
-            if (antes != null && antes.fim > ini - REPETIR) {
+            // o jogo só olha os dedos a cada quadro: solta por pouco tempo, a mesma tecla de novo se perdia em celular fraco
+            long solta = antes == null ? 0 : Math.max(REPETIR, Math.min(SOLTA, (ini - antes.ini) * 35 / 100));
+            if (antes != null && antes.fim > ini - solta) {
                 if (ini - antes.ini < MINIMO + REPETIR) { antes.fim = Math.max(antes.fim, d[2]); continue; }  // mesma tecla quase junto
-                antes.fim = ini - REPETIR;
+                antes.fim = ini - solta;
             }
             final long agora = ini;
             ativas.removeIf(n -> n.fim <= agora);

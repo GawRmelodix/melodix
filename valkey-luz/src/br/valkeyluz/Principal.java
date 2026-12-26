@@ -294,12 +294,11 @@ public final class Principal extends Activity {
                     .setNegativeButton("Agora não", null).show();
             return;
         }
-        passo("Passo 2 de 2", "Com o Wi-Fi ligado, na próxima tela:\n\n1. Ligue \"Depuração USB\". Sem ela, se o Wi-Fi cair, a música para.\n2. Ligue \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") e entre nela tocando no nome.\n"
-                + "3. Toque em \"Parear o dispositivo com um código de pareamento\".\n4. Vai aparecer uma notificação do valkey-luz. Sem fechar a janela, digite nela os 6 números.\n\n"
-                + ""
-                + ("xiaomi".equalsIgnoreCase(Build.MANUFACTURER) ? "Só no seu celular (Xiaomi), ligue também \"Depuração USB (Configurações de segurança)\", na mesma lista.\n\n" : "")
+        passo("Passo 2 de 2", "Com o Wi-Fi ligado, na próxima tela:\n\n1. Ligue \"Depuração por Wi-Fi\" (ou \"Depuração sem fio\") e entre nela tocando no nome.\n"
+                + "2. Toque em \"Parear o dispositivo com um código de pareamento\".\n3. Sem fechar a janela dos 6 números, puxe a barra do alto da tela para baixo. No aviso do valkey-luz, toque na setinha ⌄ e em \"Digitar o código\".\n\n"
+                + ("xiaomi".equalsIgnoreCase(Build.MANUFACTURER) ? "Só no seu celular (Xiaomi), ligue também \"Depuração USB\" e \"Depuração USB (Configurações de segurança)\", na mesma lista.\n\n" : "")
                 + "O que isso libera: o valkey-luz passa a poder tocar na tela, ver a tela quando você aperta Tocar e mostrar a barrinha. As fotos não são guardadas e nada sai do celular. "
-                + "Quando terminar de jogar, pode desligar as duas depurações.", "Abrir a tela", this::abrirDepuracao);
+                + "Quando terminar de jogar, pode desligar a depuração.", "Abrir a tela", this::abrirDepuracao);
     }
     private boolean pediuAviso, avisouVolta;
 
@@ -319,9 +318,6 @@ public final class Principal extends Activity {
     }
     private void abrirDepuracao() {
         Ativador.comecar(this);
-        Bundle b = new Bundle();
-        b.putString(":settings:fragment_args_key", "toggle_adb_wireless");      // já rola até a opção certa
-        abrir(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
-                .putExtra(":settings:show_fragment_args", b).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        abrir(Ativador.telaDaDepuracao().addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK));
     }
 }

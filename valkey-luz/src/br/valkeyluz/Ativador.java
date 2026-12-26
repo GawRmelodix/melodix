@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 
 import java.net.NetworkInterface;
 import java.net.SocketException;
@@ -51,6 +52,13 @@ public final class Ativador extends Service {
         sozinho = fim;
         try { c.startForegroundService(new Intent(c, Ativador.class).putExtra("quieto", true)); }
         catch (RuntimeException e) { Musica.anotar(c, "nao religou: " + e); responder(false); }
+    }
+    /** A tela onde se liga a depuração e já rola até ela. Sem CLEAR_TASK, só traz de volta a que está aberta, com a janela do código inteira. */
+    static Intent telaDaDepuracao() {
+        Bundle b = new Bundle();
+        b.putString(":settings:fragment_args_key", "toggle_adb_wireless");
+        return new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+                .putExtra(":settings:show_fragment_args", b).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
     private void cansou() { if (ocupado) fio.postDelayed(this::cansou, 1000); else stopSelf(); }
     static void parar(Context c) { c.stopService(new Intent(c, Ativador.class)); }
@@ -105,7 +113,7 @@ public final class Ativador extends Service {
     private Notification aviso(String titulo, String texto, boolean pede) {
         Notification.Builder b = new Notification.Builder(this, quieto ? "tocar" : CANAL).setSmallIcon(R.drawable.piano).setColor(0xFF7A48F0)
                 .setContentTitle(titulo).setContentText(texto).setStyle(new Notification.BigTextStyle().bigText(texto)).setOngoing(true).setOnlyAlertOnce(!pede)
-                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_IMMUTABLE));
+                .setContentIntent(PendingIntent.getActivity(this, 0, quieto ? new Intent(this, Principal.class) : telaDaDepuracao(), PendingIntent.FLAG_IMMUTABLE));      // abrir o app aqui tirava a pessoa das configurações
         if (pede) {
             PendingIntent p = PendingIntent.getForegroundService(this, 1, new Intent(this, Ativador.class),
                     PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
@@ -157,7 +165,7 @@ public final class Ativador extends Service {
     }
 
     private void pedirCodigo() {
-        dizer("Digite o código que está na tela", "Decore os 6 números da janela, toque em \"Digitar o código\" aqui, escreva e toque em Enviar. Não feche a janela.", true);
+        dizer("Toque na setinha ⌄ e digite o código", "Toque em \"Digitar o código\", escreva os 6 números da janela e toque em Enviar. Não feche a janela.", true);      // na barra, o aviso vem fechado e o botão só aparece pela setinha
     }
 
     // ---------- parear e ligar ----------

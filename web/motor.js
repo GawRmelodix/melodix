@@ -132,8 +132,11 @@ function encaixar(piano, LO, HI) {
   return notas.filter(n => !fora.has(n));
 }
 
+// "Screenshot_20261225_204723_Samsung Browser" não diz nada: vira "Partitura 25-12 20h47". O navegador da Samsung salva "x.mid.rtx"
+const PRINT = /^(?:screenshot|captura(?: de tela)?|print|img)[ _-]*\d{4}-?(\d\d)-?(\d\d)[ _-]+(\d\d)[-.h]?(\d\d).*$/i;
 function tituloDe(nome, arquivo) {
-  let s = nome && nome.trim() ? nome.replace(/[\\/]/g, ' ').trim() : arquivo.replace(/^.*[\\/]/, '').replace(/(?!^)\.[^.]*$/, '');
+  let s = nome && nome.trim() ? nome.replace(/[\\/]/g, ' ').trim() : arquivo.replace(/^.*[\\/]/, '').replace(/(?!^)\.[^.]*$/, '').replace(/(?!^)\.midi?$/i, '')
+    .replace(PRINT, (_, mes, dia, h, min) => `Partitura ${dia}-${mes} ${h}h${min}`);
   s = s.replace(/^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|(?=[a-fA-F]*\d)[0-9a-fA-F]{8,})[-_]/, '');
   s = s.replaceAll('___', ' - ').replaceAll('_', ' ').replace(/[^\p{L}\p{N}_\- ]/gu, '');
   s = [...s.split(/\s+/).filter(Boolean).map(w => { const [a, ...r] = w; return a.toUpperCase() + r.join(''); }).join(' ')].slice(0, 80).join('').trim() || 'Musica';
